@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS project_files (
 CREATE TABLE IF NOT EXISTS runtime_apps (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL, project_id TEXT NOT NULL UNIQUE,
   sandbox_id TEXT, port INTEGER NOT NULL, process_id TEXT,
+  runtime_cpu REAL NOT NULL DEFAULT 1, runtime_memory_gb REAL NOT NULL DEFAULT 1,
   public_token_hash TEXT NOT NULL UNIQUE, public_token_encrypted TEXT NOT NULL,
   preview_url TEXT, preview_token_encrypted TEXT, root_path TEXT NOT NULL,
   status TEXT NOT NULL, last_request_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL

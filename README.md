@@ -5,8 +5,8 @@ Ship It hosts customer applications in disposable Daytona sandboxes. Source file
 ## Features
 
 - React dashboard for projects, source editing, runtime actions, logs and usage.
-- Up to three globally active Daytona app sandboxes.
-- Independent sandbox per running application; configurable CPU, RAM and disk.
+- Up to 100 globally active Daytona app sandboxes (configurable below 100).
+- Independent sandbox per running application; compute is tiered: Free 1 vCPU/1 GiB, Pro 2 vCPU/4 GiB, Studio 4 vCPU/8 GiB.
 - Five-minute inactivity shutdown, with app traffic passed through the Ship It proxy.
 - Separate ephemeral build worker configured for 4 vCPU, 8 GiB RAM and 10 GiB disk.
 - Monthly build-minute quotas: Free 60, Pro 300, Studio 900 (environment-configurable).
@@ -59,7 +59,7 @@ Every running project gets one Daytona sandbox. Its public app route is https://
 
 Incoming app requests go through the Ship It reverse proxy. A background reaper runs every 30 seconds and stops/deletes apps after DAYTONA_IDLE_MINUTES (default five minutes). Project source remains in Ship It storage; a later start recreates the sandbox and restores the files.
 
-At most three app sandboxes are active at once by default. The build worker is separate and permits one build at a time. Builds are metered by elapsed execution seconds and counted against each user's monthly allowance. Runtime and build sandboxes are deleted after use.
+At most 100 app sandboxes are active at once by default. The build worker is separate and permits one build at a time. Builds are metered by elapsed execution seconds and counted against each user's monthly allowance. Runtime and build sandboxes are deleted after use.
 
 ## MCP
 
@@ -77,10 +77,8 @@ All variables are documented in .env.example.
 
 | Variable | Default | Meaning |
 |---|---:|---|
-| DAYTONA_MAX_ACTIVE_APPS | 3 | Maximum concurrent running app sandboxes |
+| DAYTONA_MAX_ACTIVE_APPS | 100 | Maximum concurrent running app sandboxes (hard maximum 100) |
 | DAYTONA_IDLE_MINUTES | 5 | Minutes since last proxy request before app stops |
-| DAYTONA_RUNTIME_CPU | 1 | CPU requested per app sandbox |
-| DAYTONA_RUNTIME_MEMORY_GB | 1 | RAM requested per app sandbox |
 | DAYTONA_BUILD_CPU | 4 | CPU requested by the build sandbox |
 | DAYTONA_BUILD_MEMORY_GB | 8 | RAM requested by the build sandbox |
 | WHOP_FREE_BUILD_MINUTES | 60 | Free monthly build allowance |

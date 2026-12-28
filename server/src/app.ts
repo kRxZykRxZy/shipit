@@ -30,9 +30,9 @@ export function createApp(deps:AppDependencies):Hono<AppEnv>{
     development:deps.config.nodeEnv!=='production'
   }));
   app.get('/api/plans',c=>c.json({plans:[
-    {id:'free',name:'Free',buildMinutes:deps.config.buildMinutes.free,projects:1,price:0},
-    {id:'pro',name:'Pro',buildMinutes:deps.config.buildMinutes.pro,projects:10,price:null},
-    {id:'studio',name:'Studio',buildMinutes:deps.config.buildMinutes.studio,projects:50,price:null}
+    {id:'free',name:'Free',buildMinutes:deps.config.buildMinutes.free,projects:1,runtimeCpu:1,runtimeMemoryGb:1,price:0},
+    {id:'pro',name:'Pro',buildMinutes:deps.config.buildMinutes.pro,projects:10,runtimeCpu:2,runtimeMemoryGb:4,price:null},
+    {id:'studio',name:'Studio',buildMinutes:deps.config.buildMinutes.studio,projects:50,runtimeCpu:4,runtimeMemoryGb:8,price:null}
   ]}));
   app.get('/api/usage',async c=>{
     const user=c.get('user');if(!user)return c.json({error:'Sign in required.'},401);

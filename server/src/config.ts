@@ -18,7 +18,7 @@ const schema = z.object({
   DAYTONA_TOOLBOX_BASE: z.string().url().default('https://proxy.app.daytona.io'),
   DAYTONA_IMAGE: z.string().default('node:22-bookworm'),
   DAYTONA_TARGET: z.string().optional(),
-  DAYTONA_MAX_ACTIVE_APPS: z.coerce.number().int().min(1).max(3).default(3),
+  DAYTONA_MAX_ACTIVE_APPS: z.coerce.number().int().min(1).max(100).default(100),
   DAYTONA_IDLE_MINUTES: z.coerce.number().int().min(1).max(60).default(5),
   DAYTONA_APP_PORT: z.coerce.number().int().min(1024).max(65535).default(3000),
   DAYTONA_RUNTIME_CPU: z.coerce.number().min(1).max(4).default(1),

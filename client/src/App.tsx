@@ -11,7 +11,7 @@ import type { SupabaseClient,User as SupabaseUser } from '@supabase/supabase-js'
 
 type Page='overview'|'projects'|'builder'|'settings';
 interface Project {id:string;name:string;description:string|null;createdAt:string;status:string;url:string|null;}
-interface Usage {plan:'free'|'pro'|'studio';month:string;buildMinutesUsed:number;buildMinutesLimit:number;buildMinutesRemaining:number;runningApps:number;globalRuntimeLimit:number;}
+interface Usage {plan:'free'|'pro'|'studio';month:string;buildMinutesUsed:number;buildMinutesLimit:number;buildMinutesRemaining:number;runningApps:number;globalRunningApps:number;globalRuntimeLimit:number;runtimeCpu:number;runtimeMemoryGb:number;}
 interface FileItem {path:string;content:string;}
 interface KeyItem {id:string;name:string;prefix:string;createdAt:string;lastUsedAt:string|null;revokedAt:string|null;}
 interface BuildJob {id:string;status:string;logs:string;exitCode:number|null;billedSeconds:number;}
@@ -92,7 +92,7 @@ export default function App(){
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(null),3500);return ()=>clearTimeout(t);},[toast]);
 
   const selectedProject=useMemo(()=>projects.find(p=>p.id===selectedId)??null,[projects,selectedId]);
-  const activeCount=usage?.runningApps??projects.filter(p=>p.status==='running').length;
+  const activeCount=usage?.globalRunningApps??projects.filter(p=>p.status==='running').length;
 
   const createProject=async(e:FormEvent)=>{
     e.preventDefault();if(!projectName.trim())return;
@@ -214,7 +214,7 @@ export default function App(){
         <button className={page==='settings'?'nav-item active':'nav-item'} onClick={()=>setPage('settings')}><SettingsIcon size={17}/> Settings</button>
       </nav>
       <div className="sidebar-bottom">
-        <div className="runtime-meter"><div className="meter-header"><span>Runtime slots</span><span>{activeCount}/{usage?.globalRuntimeLimit??3}</span></div><div className="meter-track"><div style={{width:Math.min(100,activeCount/(usage?.globalRuntimeLimit??3)*100)+'%'}}/></div><p>Apps shut down after 5 min idle.</p></div>
+        <div className="runtime-meter"><div className="meter-header"><span>Runtime slots</span><span>{activeCount}/{usage?.globalRuntimeLimit??100}</span></div><div className="meter-track"><div style={{width:Math.min(100,activeCount/(usage?.globalRuntimeLimit??100)*100)+'%'}}/></div><p>Apps shut down after 5 min idle.</p></div>
         <div className="profile"><div className="avatar">{(user.email??'D').slice(0,1).toUpperCase()}</div><div className="profile-copy"><strong>{user.email??'Developer'}</strong><span>{planNames[usage?.plan??'free']} plan</span></div><button className="icon-button" title="Sign out" onClick={signOut}><LogOut size={16}/></button></div>
       </div>
     </aside>
@@ -229,7 +229,7 @@ export default function App(){
           <div className="page-heading"><div><p className="eyebrow">CONTROL PLANE</p><h1>Good to see you.</h1><p className="muted">Your apps, runtimes and usage at a glance.</p></div><button className="primary" onClick={()=>setPage('projects')}><Plus size={16}/> New project</button></div>
           <div className="stat-grid">
             <Stat icon={<Layers3/>} label="Projects" value={String(projects.length)} hint="Saved in your workspace"/>
-            <Stat icon={<Activity/>} label="Running apps" value={String(activeCount)} hint={'Up to '+(usage?.globalRuntimeLimit??3)+' globally active'}/>
+            <Stat icon={<Activity/>} label="Running apps" value={String(activeCount)} hint={'Up to '+(usage?.globalRuntimeLimit??100)+' globally active'}/>
             <Stat icon={<Gauge/>} label="Build minutes" value={usage?usage.buildMinutesUsed+' / '+usage.buildMinutesLimit:'—'} hint={usage?usage.buildMinutesRemaining+' minutes remaining':'This month'}/>
             <Stat icon={<Shield/>} label="Current plan" value={planNames[usage?.plan??'free']} hint="Managed by Whop"/>
           </div>
@@ -265,13 +265,13 @@ export default function App(){
           <div className="page-heading"><div><p className="eyebrow">ACCOUNT</p><h1>Settings</h1><p className="muted">Plan, build usage and programmatic access.</p></div></div>
           <div className="settings-grid">
             <div className="settings-main">
-              <div className="panel-card"><div className="card-head"><div><p className="eyebrow">SUBSCRIPTION</p><h2>{planNames[usage?.plan??'free']} plan</h2></div><span className="status-pill">Active</span></div><div className="usage-large"><strong>{usage?.buildMinutesUsed??0}</strong><span> / {usage?.buildMinutesLimit??60} build minutes</span></div><div className="meter-track big"><div style={{width:Math.min(100,(usage?.buildMinutesUsed??0)/Math.max(1,usage?.buildMinutesLimit??60)*100)+'%'}}/></div><p className="muted small">{usage?.buildMinutesRemaining??60} build minutes available this month · {usage?.runningApps??0}/{usage?.globalRuntimeLimit??3} active apps.</p><div className="plan-actions"><button className="primary" disabled={billingBusy} onClick={()=>void checkout('pro')}>Upgrade to Pro</button><button className="secondary" disabled={billingBusy} onClick={()=>void checkout('studio')}>Upgrade to Studio</button></div><button className="text-button cancel-plan" onClick={()=>void cancelPlan()}>Cancel subscription at period end</button></div>
+              <div className="panel-card"><div className="card-head"><div><p className="eyebrow">SUBSCRIPTION</p><h2>{planNames[usage?.plan??'free']} plan</h2></div><span className="status-pill">Active</span></div><div className="usage-large"><strong>{usage?.buildMinutesUsed??0}</strong><span> / {usage?.buildMinutesLimit??60} build minutes</span></div><div className="meter-track big"><div style={{width:Math.min(100,(usage?.buildMinutesUsed??0)/Math.max(1,usage?.buildMinutesLimit??60)*100)+'%'}}/></div><p className="muted small">{usage?.buildMinutesRemaining??60} build minutes available this month · {usage?.globalRunningApps??0}/{usage?.globalRuntimeLimit??100} globally active apps · {usage?.runtimeCpu??1} vCPU / {usage?.runtimeMemoryGb??1} GB RAM per runtime.</p><div className="plan-actions"><button className="primary" disabled={billingBusy} onClick={()=>void checkout('pro')}>Upgrade to Pro</button><button className="secondary" disabled={billingBusy} onClick={()=>void checkout('studio')}>Upgrade to Studio</button></div><button className="text-button cancel-plan" onClick={()=>void cancelPlan()}>Cancel subscription at period end</button></div>
               <div className="panel-card"><div className="card-head"><div><p className="eyebrow">DEVELOPER ACCESS</p><h2>MCP API keys</h2></div><KeyRound size={20}/></div><p className="muted">Create a key for your AI agent or MCP client. The full secret appears once; only its hash is stored.</p><form className="key-create" onSubmit={createKey}><input value={keyName} onChange={e=>setKeyName(e.target.value)} maxLength={60} aria-label="API key name"/><button className="primary" disabled={keyBusy||!keyName.trim()}><Plus size={15}/>{keyBusy?'Creating…':'Create key'}</button></form>
                 {newKey&&<div className="new-key"><div><Check size={15}/> Copy this key now</div><code>{newKey}</code><button className="secondary" onClick={()=>void navigator.clipboard.writeText(newKey)}><Copy size={14}/> Copy</button></div>}
                 <div className="key-list">{keys.filter(k=>!k.revokedAt).map(k=><div className="key-row" key={k.id}><div><strong>{k.name}</strong><small>{k.prefix}… · {k.lastUsedAt?'Used '+new Date(k.lastUsedAt).toLocaleString():'Never used'}</small></div><button className="danger-link" onClick={()=>void revokeKey(k.id)}>Revoke</button></div>)}{keys.every(k=>k.revokedAt)&&<p className="muted small">No active API keys yet.</p>}</div><div className="endpoint-box"><span>Streamable HTTP endpoint</span><code>{window.location.origin}/mcp?apiKey=YOUR_KEY</code><small>Alternatively, set Authorization: Bearer YOUR_KEY.</small></div>
               </div>
             </div>
-            <aside className="settings-side"><div className="panel-card"><h3>Plan limits</h3><div className="limit-row"><span>Free projects</span><strong>1</strong></div><div className="limit-row"><span>Pro projects</span><strong>10</strong></div><div className="limit-row"><span>Studio projects</span><strong>50</strong></div><div className="limit-row"><span>Concurrent runtimes</span><strong>3 global</strong></div><div className="limit-row"><span>Idle shutdown</span><strong>5 minutes</strong></div></div><div className="panel-card security-card"><Shield size={20}/><h3>Security model</h3><p>Each running app uses a separate Daytona sandbox. Runtime credentials are encrypted at rest. App source is kept in Ship It storage and restored when a runtime starts.</p></div></aside>
+            <aside className="settings-side"><div className="panel-card"><h3>Plan limits</h3><div className="limit-row"><span>Free projects</span><strong>1</strong></div><div className="limit-row"><span>Pro projects</span><strong>10</strong></div><div className="limit-row"><span>Studio projects</span><strong>50</strong></div><div className="limit-row"><span>Free compute</span><strong>1 vCPU · 1 GB RAM</strong></div><div className="limit-row"><span>Pro compute</span><strong>2 vCPU · 4 GB RAM</strong></div><div className="limit-row"><span>Studio compute</span><strong>4 vCPU · 8 GB RAM</strong></div><div className="limit-row"><span>Concurrent runtimes</span><strong>100 global</strong></div><div className="limit-row"><span>Idle shutdown</span><strong>5 minutes</strong></div></div><div className="panel-card security-card"><Shield size={20}/><h3>Security model</h3><p>Each running app uses a separate Daytona sandbox. Runtime credentials are encrypted at rest. App source is kept in Ship It storage and restored when a runtime starts.</p></div></aside>
           </div>
         </section>}
       </div>

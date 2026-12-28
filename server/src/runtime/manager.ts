@@ -3,6 +3,7 @@ import type { Config } from '../config.js';
 import { Store, type BuildJob, type PlanId, type Project, type ProjectFile, type RuntimeApp } from '../db/store.js';
 import { decrypt,encrypt,randomToken,sha256,shellQuote } from '../lib/crypto.js';
 import { DaytonaClient } from './daytona.js';
+import { runtimeResourcesForPlan } from './resources.js';
 
 const now=()=>new Date().toISOString();
 const monthNow=()=>now().slice(0,7);
@@ -67,8 +68,8 @@ export class RuntimeManager {
   private runtimeResult(app:RuntimeApp):RuntimeResult{
     return {status:app.status,url:this.appUrl(decrypt(this.config.encryptionKey,app.publicTokenEncrypted)),
       projectId:app.projectId,port:app.status==='running'?app.port:null,
-      cpu:app.status==='running'?this.config.daytonaRuntimeCpu:0,
-      memoryGb:app.status==='running'?this.config.daytonaRuntimeMemoryGb:0};
+      cpu:app.status==='running'?app.runtimeCpu:0,
+      memoryGb:app.status==='running'?app.runtimeMemoryGb:0};
   }
 
   async createProject(userId:string,name:string,description:string|null):Promise<Project>{
@@ -117,8 +118,10 @@ export class RuntimeManager {
     if(app?.status==='running'&&app.sandboxId&&app.previewUrl)return app;
     const token=app?decrypt(this.config.encryptionKey,app.publicTokenEncrypted):randomToken(32);
     const timestamp=now();
+    const resources=runtimeResourcesForPlan(await this.db.getPlan(userId));
     const row:RuntimeApp={
       id:app?.id??randomUUID(),userId,projectId,sandboxId:null,port:this.config.daytonaAppPort,processId:null,
+      runtimeCpu:resources.cpu,runtimeMemoryGb:resources.memoryGb,
       publicTokenHash:app?.publicTokenHash??sha256(token),
       publicTokenEncrypted:app?.publicTokenEncrypted??encrypt(this.config.encryptionKey,token),
       previewUrl:null,previewTokenEncrypted:null,rootPath:'shipit-'+projectId.replace(/[^a-zA-Z0-9_-]/g,''),
@@ -133,7 +136,7 @@ export class RuntimeManager {
     let sandboxId:string|null=null;
     try{
       const sandbox=await this.daytona.createSandbox('shipit-'+projectId.slice(0,8),{
-        cpu:this.config.daytonaRuntimeCpu,memory:this.config.daytonaRuntimeMemoryGb,disk:this.config.daytonaRuntimeDiskGb
+        cpu:row.runtimeCpu,memory:row.runtimeMemoryGb,disk:this.config.daytonaRuntimeDiskGb
       });
       sandboxId=sandbox.id;row.sandboxId=sandbox.id;row.updatedAt=now();await this.db.saveRuntime(row);
       const files=await this.db.listFiles(projectId);
@@ -363,8 +366,11 @@ export class RuntimeManager {
     const plan=await this.db.getPlan(userId);const month=monthNow();
     const used=await this.db.getBuildSeconds(userId,month);
     const running=(await this.db.listRuntimeByUser(userId)).filter(a=>a.status==='running').length;
+    const globalRunning=(await this.db.listActiveRuntime()).filter(a=>a.status==='running').length;
+    const resources=runtimeResourcesForPlan(plan);
     return {plan,month,buildMinutesUsed:Math.ceil(used/60),buildMinutesLimit:this.config.buildMinutes[plan],
       buildMinutesRemaining:Math.max(0,this.config.buildMinutes[plan]-Math.ceil(used/60)),runningApps:running,
-      globalRuntimeLimit:this.config.daytonaMaxActiveApps};
+      globalRunningApps:globalRunning,globalRuntimeLimit:this.config.daytonaMaxActiveApps,
+      runtimeCpu:resources.cpu,runtimeMemoryGb:resources.memoryGb};
   }
 }
