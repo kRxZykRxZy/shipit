@@ -57,7 +57,7 @@ export async function deployOverSsh(config:Config,connection:ByocConnection,proj
       if(build.code!==0)throw new Error('Build failed: '+build.output.slice(-4000));
     }
     const start=typeof scripts.start==='string'?'npm run start':'node server.js';
-    const launch='cd '+shellQuote(root)+' && (test -f .shipit.pid && kill $(cat .shipit.pid) 2>/dev/null || true) && nohup sh -c '+shellQuote('cd '+shellQuote(root)+' && PORT='+connection.appPort+' '+start)+' > .shipit.log 2>&1 < /dev/null & echo $! > '+shellQuote(root+'/.shipit.pid');
+    const launch='cd '+shellQuote(root)+' && (test -f .shipit.pid && kill $(cat .shipit.pid) 2>/dev/null || true) && nohup sh -c '+shellQuote('cd '+shellQuote(root)+' && PORT='+connection.appPort+' exec '+start)+' > .shipit.log 2>&1 < /dev/null & echo $! > '+shellQuote(root+'/.shipit.pid');
     const started=await exec(client,launch,30000);
     if(started.code!==0)throw new Error('Could not start application: '+started.output);
     const health=await exec(client,'sleep 2; curl -fsS --max-time 5 http://127.0.0.1:'+connection.appPort+'/ >/dev/null',20000);
