@@ -16,7 +16,7 @@ const tools=[
   {name:'stop_app',description:'Stop the app process on its connected customer-owned server.',inputSchema:{type:'object',properties:{projectId:{type:'string'}},required:['projectId']}},
   {name:'app_status',description:'Get deployment status and the direct customer-hosted app URL.',inputSchema:{type:'object',properties:{projectId:{type:'string'}},required:['projectId']}},
   {name:'app_logs',description:'Read recent application logs from the connected customer-owned server.',inputSchema:{type:'object',properties:{projectId:{type:'string'}},required:['projectId']}},
-  {name:'build_app',description:'Build on customer-owned infrastructure. Use deploy_project with a BYOC connection.',inputSchema:{type:'object',properties:{projectId:{type:'string'}},required:['projectId']}},
+  {name:'build_app',description:'Build and deploy on the selected customer-owned infrastructure server.',inputSchema:{type:'object',properties:{projectId:{type:'string'},connectionId:{type:'string'}},required:['projectId']}},
   {name:'build_status',description:'Get the result and logs of a build job.',inputSchema:{type:'object',properties:{jobId:{type:'string'}},required:['jobId']}},
   {name:'get_usage',description:'Read account plan and project counts. Ship It does not meter compute.',inputSchema:{type:'object',properties:{}}},
   {name:'list_connections',description:'List connected customer-owned AWS, Google Cloud or custom SSH servers.',inputSchema:{type:'object',properties:{}}},
