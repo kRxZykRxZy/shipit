@@ -160,7 +160,7 @@ export class RuntimeManager {
       for(let attempt=0;attempt<20;attempt++){
         try{
           const health=await fetch(preview.url,{headers:{'x-daytona-preview-token':preview.token},signal:AbortSignal.timeout(2500)});
-          if(health.status<600){reachable=true;break;}
+          if(health.status<500){reachable=true;break;}
         }catch{/* app process may still be booting */}
         await new Promise(resolve=>setTimeout(resolve,1000));
       }

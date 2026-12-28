@@ -1,10 +1,10 @@
-import { createHmac,timingSafeEqual,randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import { unwrapWebhook } from '@whop/sdk/helpers';
 import type { Config } from '../config.js';
 import { Store,type PlanId,type Subscription } from '../db/store.js';
 
 type WhopEvent={id?:string;type?:string;data?:Record<string,unknown>;};
 const isoNow=()=>new Date().toISOString();
-const safeEqual=(a:Buffer,b:Buffer)=>a.length===b.length&&timingSafeEqual(a,b);
 
 export class WhopClient {
   constructor(private readonly config:Config){}
@@ -62,20 +62,14 @@ export class WhopClient {
     if(!id||!timestamp||!signature||!secret)throw new Error('Missing Whop webhook headers or secret.');
     const seconds=Number(timestamp);
     if(!Number.isFinite(seconds)||Math.abs(Date.now()/1000-seconds)>300)throw new Error('Whop webhook timestamp is outside the 5-minute window.');
-    if(!secret.startsWith('ws_'))throw new Error('WHOP_WEBHOOK_SECRET must be the ws_ value supplied by Whop.');
-    const key=Buffer.from(secret.slice(3),'hex');
-    if(key.length===0)throw new Error('WHOP_WEBHOOK_SECRET is malformed.');
-    const signed=id+'.'+timestamp+'.'+rawBody;
-    const expected=createHmac('sha256',key).update(signed).digest();
-    const signatures=signature.split(/\s+/).flatMap(part=>{
-      const [version,value]=part.split(',',2);
-      return version==='v1'&&value?[Buffer.from(value,'base64')]:[];
-    });
-    if(!signatures.some(candidate=>safeEqual(candidate,expected)))throw new Error('Invalid Whop webhook signature.');
-    let event:WhopEvent;
-    try{event=JSON.parse(rawBody) as WhopEvent;}catch{throw new Error('Invalid Whop webhook JSON.');}
-    if(!event.id||!event.type||!event.data)throw new Error('Whop webhook payload is incomplete.');
-    return event;
+    try{
+      const event=unwrapWebhook<WhopEvent>(rawBody,{headers:Object.fromEntries(headers.entries()),key:secret});
+      if(!event.type||!event.data)throw new Error('Whop webhook payload is incomplete.');
+      return {...event,id};
+    }catch(error){
+      if(error instanceof Error&&error.message==='Whop webhook payload is incomplete.')throw error;
+      throw new Error('Invalid Whop webhook signature or payload.');
+    }
   }
 }
 

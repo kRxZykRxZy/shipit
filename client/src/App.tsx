@@ -1,9 +1,9 @@
-import { useCallback,useEffect,useMemo,useState,type FormEvent } from 'react';
+import { useCallback,useEffect,useMemo,useState,type FormEvent,type ReactNode } from 'react';
 import {
   Activity,ArrowUpRight,Check,ChevronRight,Code2,Copy,ExternalLink,FileCode2,
   FolderKanban,Gauge,Globe,KeyRound,Layers3,LogOut,Plus,Play,RefreshCw,
   Rocket,Save,Settings as SettingsIcon,Shield,Square,Terminal,Trash2,
-  Wallet, X, Zap
+  X, Zap
 } from 'lucide-react';
 import { api } from './lib/api.js';
 import { getSupabase } from './lib/supabase.js';
@@ -29,7 +29,6 @@ export default function App(){
   const [user,setUser]=useState<SupabaseUser|null>(null);
   const [authClient,setAuthClient]=useState<SupabaseClient|null>(null);
   const [authReady,setAuthReady]=useState(false);
-  const [config,setConfig]=useState<PublicConfig|null>(null);
   const [loading,setLoading]=useState(true);
   const [toast,setToast]=useState<string|null>(null);
   const [error,setError]=useState<string|null>(null);
@@ -59,7 +58,7 @@ export default function App(){
     const init=async()=>{
       try{
         const cfg=await api<PublicConfig>('/api/config');
-        if(!mounted)return;setConfig(cfg);
+        if(!mounted)return;
         const client=await getSupabase();
         if(!mounted)return;
         if(client){
@@ -283,7 +282,7 @@ export default function App(){
   </div>;
 }
 
-function Stat({icon,label,value,hint}:{icon:React.ReactNode;label:string;value:string;hint:string}){
+function Stat({icon,label,value,hint}:{icon:ReactNode;label:string;value:string;hint:string}){
   return <div className="stat-card"><div className="stat-top"><span className="stat-icon">{icon}</span><span>{label}</span></div><strong>{value}</strong><small>{hint}</small></div>;
 }
 function EmptyState({onCreate}:{onCreate:()=>void}){

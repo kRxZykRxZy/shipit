@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
+const optionalUrl = z.preprocess(value => value === '' ? undefined : value, z.string().url().optional());
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(8787),
   APP_URL: z.string().url().default('http://localhost:5173'),
   APP_ENCRYPTION_KEY: z.string().optional(),
-  SUPABASE_URL: z.string().url().optional(),
+  SUPABASE_URL: optionalUrl,
   SUPABASE_ANON_KEY: z.string().optional(),
   SUPABASE_DB_URL: z.string().optional(),
   DATABASE_DRIVER: z.enum(['sqlite', 'supabase']).default('sqlite'),
@@ -27,7 +29,7 @@ const schema = z.object({
   DAYTONA_BUILD_DISK_GB: z.coerce.number().min(1).max(10).default(10),
   WHOP_API_KEY: z.string().optional(),
   WHOP_ACCOUNT_ID: z.string().optional(),
-  WHOP_API_BASE: z.string().url().optional(),
+  WHOP_API_BASE: optionalUrl,
   WHOP_API_VERSION_DATE: z.string().default('2026-12-23'),
   WHOP_WEBHOOK_SECRET: z.string().optional(),
   WHOP_VARIANT_ID_PRO: z.string().optional(),
@@ -82,13 +84,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if(e.NODE_ENV==='production'){
     const missing:string[]=[];
     for(const [key,value] of Object.entries({
-      SUPABASE_URL:e.SUPABASE_URL, SUPABASE_ANON_KEY:e.SUPABASE_ANON_KEY,
+      APP_URL: env.APP_URL, SUPABASE_URL:e.SUPABASE_URL, SUPABASE_ANON_KEY:e.SUPABASE_ANON_KEY,
       SUPABASE_DB_URL:e.SUPABASE_DB_URL, DAYTONA_API_KEY:e.DAYTONA_API_KEY,
       WHOP_API_KEY:e.WHOP_API_KEY, WHOP_ACCOUNT_ID:e.WHOP_ACCOUNT_ID,
       WHOP_WEBHOOK_SECRET:e.WHOP_WEBHOOK_SECRET, WHOP_VARIANT_ID_PRO:e.WHOP_VARIANT_ID_PRO,
       WHOP_VARIANT_ID_STUDIO:e.WHOP_VARIANT_ID_STUDIO, APP_ENCRYPTION_KEY:e.APP_ENCRYPTION_KEY
     }))if(!value)missing.push(key);
     if(e.DATABASE_DRIVER!=='supabase')missing.push('DATABASE_DRIVER must be supabase in production');
+    if(new URL(e.APP_URL).protocol!=='https:')missing.push('APP_URL must use HTTPS in production');
+    if(new URL(e.WHOP_API_BASE??'https://api.whop.com/api/v1').hostname!=='api.whop.com')missing.push('WHOP_API_BASE must use the Whop Live API in production');
     if(missing.length)throw new ConfigError('Missing production configuration: '+missing.join(', '));
   }
   let encryptionKey:Uint8Array;
