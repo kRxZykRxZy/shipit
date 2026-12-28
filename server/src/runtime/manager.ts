@@ -3,6 +3,7 @@ import type { Config } from '../config.js';
 import { Store,type BuildJob,type Project,type ProjectFile,type RuntimeApp } from '../db/store.js';
 import { shellQuote } from '../lib/crypto.js';
 import { deployOverSsh,runRemote } from '../byoc/ssh.js';
+import { diagnoseDeploymentFailure } from '../deployment/diagnostics.js';
 
 const now=()=>new Date().toISOString();
 const starterFiles=(name:string):ProjectFile[]=>[
@@ -86,6 +87,19 @@ export class RuntimeManager {
     job.finishedAt=now();job.updatedAt=job.finishedAt;await this.db.updateBuildJob(job);return job;
   }
   async getBuildJob(userId:string,id:string){const job=await this.db.getBuildJob(userId,id);if(!job)throw new Error('Build job not found.');return job;}
+  async diagnoseDeployment(userId:string,projectId:string){
+    const project=await this.db.getProject(userId,projectId);if(!project)throw new Error('Project not found.');
+    const jobs=await this.db.listBuildJobs(userId,50);
+    const latest=jobs.find(job=>job.projectId===projectId);
+    if(!latest)throw new Error('No deployment attempts exist for this project yet.');
+    return {jobId:latest.id,status:latest.status,diagnosis:diagnoseDeploymentFailure(latest.logs),logs:latest.logs};
+  }
+  async inspectServer(userId:string,connectionId:string){
+    const connection=await this.db.getByocConnection(userId,connectionId);if(!connection)throw new Error('Infrastructure connection not found.');
+    const command="printf 'SHIPIT_METRICS\\n'; uptime; printf '\\\\nMEMORY\\n'; free -m; printf '\\\\nDISK\\n'; df -h /; printf '\\\\nNODE\\n'; node --version 2>/dev/null || true; printf '\\\\nDOCKER\\n'; docker --version 2>/dev/null || true";
+    const result=await runRemote(this.config,connection,command);
+    return {connection:{id:connection.id,name:connection.name,provider:connection.provider,host:connection.host},checkedAt:now(),healthy:result.code===0,output:result.output};
+  }
   async getUsage(userId:string){
     return {plan:await this.db.getPlan(userId),projects:await this.db.countProjects(userId),connections:(await this.db.listByocConnections(userId)).length,
       deployedApps:(await this.db.listRuntimeByUser(userId)).filter(a=>a.status==='running').length,computeBilling:'Customer pays their cloud provider directly. Ship It does not provide or meter compute.'};
