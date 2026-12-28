@@ -220,8 +220,11 @@ export class RuntimeManager {
     app.lastRequestAt=now();app.updatedAt=app.lastRequestAt;await this.db.saveRuntime(app);
     const requestUrl=new URL(request.url);
     const base='/app/'+token;
-    const path=requestUrl.pathname.slice(base.length)||'/';
-    const target=new URL(path+requestUrl.search,app.previewUrl);
+    const remainder=requestUrl.pathname.slice(base.length)||'/';
+    const safePath='/'+remainder.replace(/^\\/+/, '');
+    const previewOrigin=new URL(app.previewUrl).origin;
+    const target=new URL(safePath+requestUrl.search,app.previewUrl);
+    if(target.origin!==previewOrigin)return new Response('Invalid app path',{status:400});
     const headers=new Headers(request.headers);
     headers.delete('host');headers.delete('content-length');headers.delete('connection');
     headers.set('x-daytona-preview-token',decrypt(this.config.encryptionKey,app.previewTokenEncrypted));
@@ -282,7 +285,10 @@ export class RuntimeManager {
       const install=await this.daytona.execute(sandboxId,'npm install --no-audit --no-fund',buildRoot,Math.min(600,remaining));
       logs=install.result;
       if(install.exitCode!==0){exitCode=install.exitCode;throw new Error('npm install failed.');}
-      const build=await this.daytona.execute(sandboxId,'npm run build',buildRoot,Math.min(1800,remaining));
+      const secondsAfterInstall=Math.ceil((Date.now()-startedMs)/1000);
+      const remainingAfterInstall=remaining-secondsAfterInstall;
+      if(remainingAfterInstall<1)throw new Error('Monthly build-minute allowance reached during dependency installation.');
+      const build=await this.daytona.execute(sandboxId,'npm run build',buildRoot,Math.min(1800,remainingAfterInstall));
       logs+='\n'+build.result;exitCode=build.exitCode;
       if(exitCode!==0)throw new Error('npm run build exited with code '+exitCode+'.');
       job.status='succeeded';

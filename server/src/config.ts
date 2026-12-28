@@ -81,6 +81,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const parsed=schema.safeParse(env);
   if(!parsed.success)throw new ConfigError(parsed.error.issues.map(i=>i.path.join('.')+': '+i.message).join('\n'));
   const e=parsed.data;
+  const resolvedWhopBase=e.WHOP_API_BASE??(e.NODE_ENV==='production'?'https://api.whop.com/api/v1':'https://sandbox-api.whop.com/api/v1');
+  const whopHost=new URL(resolvedWhopBase).hostname;
+  if(e.NODE_ENV==='production'&&whopHost!=='api.whop.com')throw new ConfigError('WHOP_API_BASE must use https://api.whop.com/api/v1 in production.');
+  if(e.NODE_ENV!=='production'&&whopHost==='api.whop.com')throw new ConfigError('Use Whop Sandbox outside production; do not use a Live API key for local development.');
+
   if(e.NODE_ENV==='production'){
     const missing:string[]=[];
     for(const [key,value] of Object.entries({
@@ -118,7 +123,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     daytonaBuildCpu:e.DAYTONA_BUILD_CPU,daytonaBuildMemoryGb:e.DAYTONA_BUILD_MEMORY_GB,daytonaBuildDiskGb:e.DAYTONA_BUILD_DISK_GB,
     ...(e.WHOP_API_KEY?{whopApiKey:e.WHOP_API_KEY}:{}),
     ...(e.WHOP_ACCOUNT_ID?{whopAccountId:e.WHOP_ACCOUNT_ID}:{}),
-    whopApiBase:e.WHOP_API_BASE??(e.NODE_ENV==='production'?'https://api.whop.com/api/v1':'https://sandbox-api.whop.com/api/v1'),
+    whopApiBase:resolvedWhopBase,
     whopApiVersionDate:e.WHOP_API_VERSION_DATE,
     ...(e.WHOP_WEBHOOK_SECRET?{whopWebhookSecret:e.WHOP_WEBHOOK_SECRET}:{}),
     ...(e.WHOP_VARIANT_ID_PRO?{whopVariantPro:e.WHOP_VARIANT_ID_PRO}:{}),

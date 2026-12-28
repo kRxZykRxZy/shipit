@@ -63,7 +63,7 @@ export class Store {
   constructor(private readonly config:Config) {
     if(config.databaseDriver==='supabase'){
       this.sqlite=null;
-      this.pg=postgres(config.supabaseDbUrl!,{ssl:'require',max:10,idle_timeout:20,connect_timeout:15});
+      this.pg=postgres(config.supabaseDbUrl!,{ssl:'require',max:10,idle_timeout:20,connect_timeout:15,prepare:false});
     } else {
       this.pg=null;
       if(config.sqlitePath!==':memory:')mkdirSync(dirname(config.sqlitePath),{recursive:true});

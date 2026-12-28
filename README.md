@@ -42,7 +42,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 
 5. Set DAYTONA_API_KEY. Set DAYTONA_TARGET only when your Daytona account requires a specific target. Configure the active-runtime limit and resource sizes with DAYTONA_* variables.
 6. Configure Whop Live credentials: WHOP_API_KEY, WHOP_ACCOUNT_ID, WHOP_VARIANT_ID_PRO, WHOP_VARIANT_ID_STUDIO and WHOP_WEBHOOK_SECRET. The secret must be the exact ws_... value shown by Whop. Production defaults to https://api.whop.com/api/v1.
-7. Create a Whop webhook pointed at https://YOUR_DOMAIN/api/billing/webhook and subscribe to membership.activated and membership.updated. A paid plan is granted only after the signed webhook is verified and membership metadata maps back to a Ship It account.
+7. Create a Whop webhook pointed at https://YOUR_DOMAIN/api/billing/webhook and subscribe to membership.updated (it also covers activation and deactivation). A paid plan is granted only after the signed webhook is verified and membership metadata maps back to a Ship It account.
 8. Install, build and start:
 
 ~~~sh
