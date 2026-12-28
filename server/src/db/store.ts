@@ -103,6 +103,22 @@ export class Store {
         if(!runtimeColumns.has('connection_id'))this.sqlite.exec('ALTER TABLE runtime_apps ADD COLUMN connection_id TEXT');
         if(!runtimeColumns.has('public_url'))this.sqlite.exec('ALTER TABLE runtime_apps ADD COLUMN public_url TEXT');
       }
+      const jobColumns=new Set((this.sqlite.prepare('PRAGMA table_info(build_jobs)').all() as Array<{name:string}>).map(column=>column.name));
+      if(jobColumns.has('billed_seconds')){
+        this.sqlite.exec(`
+          CREATE TABLE build_jobs_byoc (
+            id TEXT PRIMARY KEY,user_id TEXT NOT NULL,project_id TEXT NOT NULL,status TEXT NOT NULL,
+            logs TEXT NOT NULL DEFAULT '',exit_code INTEGER,started_at TEXT,finished_at TEXT,
+            created_at TEXT NOT NULL,updated_at TEXT NOT NULL
+          );
+          INSERT INTO build_jobs_byoc(id,user_id,project_id,status,logs,exit_code,started_at,finished_at,created_at,updated_at)
+          SELECT id,user_id,project_id,status,logs,exit_code,started_at,finished_at,created_at,updated_at FROM build_jobs;
+          DROP TABLE build_jobs;
+          ALTER TABLE build_jobs_byoc RENAME TO build_jobs;
+          CREATE INDEX build_jobs_user_idx ON build_jobs(user_id,created_at);
+        `);
+      }
+      this.sqlite.exec('DROP TABLE IF EXISTS build_usage');
     }
   }
   private async rows<T extends Row=Row>(sql:string,params:unknown[]=[]):Promise<T[]> {
