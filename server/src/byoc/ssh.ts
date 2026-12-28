@@ -10,7 +10,7 @@ export async function withSsh<T>(config:Config,connection:ByocConnection,fn:(cli
     client.connect({
       host:connection.host,port:connection.sshPort,username:connection.username,
       privateKey:decrypt(config.encryptionKey,connection.privateKeyEncrypted),
-      hostHash:'sha256',hostVerifier:hash=>hash===connection.hostFingerprint.replace(/^SHA256:/,'').replace(/=+$/,''),
+      hostHash:'sha256',hostVerifier:hash=>hash.replace(/=+$/,'')===connection.hostFingerprint.replace(/^SHA256:/,'').replace(/=+$/,''),
       readyTimeout:15000,keepaliveInterval:10000
     });
   });
