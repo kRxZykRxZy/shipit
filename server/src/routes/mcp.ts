@@ -22,6 +22,8 @@ const tools=[
   {name:'deploy_project',description:'Deploy a project to the selected customer-owned server. Ship It checks the deployment result and returns logs; the customer pays the cloud provider directly.',inputSchema:{type:'object',properties:{projectId:{type:'string'},connectionId:{type:'string'}},required:['projectId','connectionId']}},
   {name:'rollback_deployment',description:'Restore the most recent pre-deployment backup on the connected server and verify the app responds.',inputSchema:{type:'object',properties:{projectId:{type:'string'}},required:['projectId']}},
   {name:'diagnose_deployment',description:'Analyse the latest failed deployment logs, identify likely causes and recommend concrete fixes.',inputSchema:{type:'object',properties:{projectId:{type:'string'}},required:['projectId']}},
+  {name:'prepare_server',description:'Install Node.js, npm, Caddy and curl on an existing Ubuntu/Debian or Fedora/RHEL server. Requires sudo package-manager permissions.',inputSchema:{type:'object',properties:{connectionId:{type:'string'}},required:['connectionId']}},
+  {name:'configure_domain',description:'Configure a public domain as a Caddy reverse proxy to an app port and enable automatic HTTPS. DNS must already point to the selected server; requires Caddy and sudo.',inputSchema:{type:'object',properties:{connectionId:{type:'string'},domain:{type:'string'},port:{type:'number'}},required:['connectionId','domain','port']}},
   {name:'inspect_server',description:'Inspect basic health of a connected server: load, memory, disk, Node.js and Docker availability.',inputSchema:{type:'object',properties:{connectionId:{type:'string'}},required:['connectionId']}}
 ];
 const rate=new Map<string,{start:number;count:number}>();
@@ -82,6 +84,10 @@ mcpRoutes.post('/',async c=>{
       case 'list_connections':value={connections:(await store.listByocConnections(key.userId)).map(({id,name,provider,host,sshPort,username,appPort,publicUrl})=>({id,name,provider,host,sshPort,username,appPort,publicUrl}))};break;
       case 'rollback_deployment':value=await runtime.rollbackApp(key.userId,stringArg(args,'projectId'));break;
       case 'diagnose_deployment':value=await runtime.diagnoseDeployment(key.userId,stringArg(args,'projectId'));break;
+      case 'prepare_server':value=await runtime.prepareServer(key.userId,stringArg(args,'connectionId'));break;
+      case 'configure_domain':{
+        const port=Number(args.port);value=await runtime.configureDomain(key.userId,stringArg(args,'connectionId'),stringArg(args,'domain'),port);break;
+      }
       case 'inspect_server':value=await runtime.inspectServer(key.userId,stringArg(args,'connectionId'));break;
       case 'deploy_project':{
         const project=await store.getProject(key.userId,stringArg(args,'projectId'));if(!project)throw new Error('Project not found.');
