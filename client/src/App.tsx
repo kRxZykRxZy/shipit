@@ -49,6 +49,7 @@ export default function App(){
   const [keyBusy,setKeyBusy]=useState(false);
   const [billingBusy,setBillingBusy]=useState(false);
   const [connections,setConnections]=useState<Connection[]>([]);
+  const [selectedConnectionId,setSelectedConnectionId]=useState('');
   const [connectionBusy,setConnectionBusy]=useState(false);
   const [connectionForm,setConnectionForm]=useState({name:'',provider:'aws' as 'aws'|'gcp'|'ssh',host:'',sshPort:'22',username:'ubuntu',privateKey:'',hostFingerprint:'',basePath:'/opt/shipit',appPort:'3000',publicUrl:''});
   const [email,setEmail]=useState('');
@@ -87,7 +88,7 @@ export default function App(){
   const loadUsage=useCallback(async()=>{
     const data=await api<Usage>('/api/usage');setUsage(data);
   },[]);
-  const loadConnections=useCallback(async()=>{const data=await api<{connections:Connection[]}>('/api/byoc/connections');setConnections(data.connections);},[]);
+  const loadConnections=useCallback(async()=>{const data=await api<{connections:Connection[]}>('/api/byoc/connections');setConnections(data.connections);setSelectedConnectionId(current=>current||data.connections[0]?.id||'');},[]);
   const refreshData=useCallback(async()=>{
     setError(null);
     try{await Promise.all([loadProjects(),loadUsage(),loadConnections()]);}
@@ -146,7 +147,7 @@ export default function App(){
   const runApp=async(action:'start'|'stop')=>{
     if(!selectedId)return;setRunning(true);setError(null);
     try{
-      const result=await api<RuntimeResult>('/api/projects/'+selectedId+'/'+action,{method:'POST',body:{}});
+      const result=await api<RuntimeResult>('/api/projects/'+selectedId+'/'+action,{method:'POST',body:action==='start'?{connectionId:selectedConnectionId}:{}});
       if(action==='start'&&result.url)window.open(result.url,'_blank','noopener,noreferrer');
       await refreshData();setToast(action==='start'?'App is running.':'App stopped.');
     }catch(e){setError(e instanceof Error?e.message:'Runtime action failed.');}
@@ -160,7 +161,7 @@ export default function App(){
   const buildApp=async()=>{
     if(!selectedId)return;setBuilding(true);setError(null);
     try{
-      const result=await api<{job:BuildJob}>('/api/projects/'+selectedId+'/build',{method:'POST',body:{}});
+      const result=await api<{job:BuildJob}>('/api/projects/'+selectedId+'/build',{method:'POST',body:{connectionId:selectedConnectionId}});
       setBuild(result.job);setLogs(result.job.logs);await refreshData();setToast('Build '+result.job.status+'.');
     }catch(e){setError(e instanceof Error?e.message:'Build failed.');}
     finally{setBuilding(false);}
@@ -262,7 +263,7 @@ export default function App(){
           {projects.length===0?<EmptyState onCreate={()=>document.getElementById('project-name')?.focus()}/>:<div className="project-grid">{projects.map(p=><ProjectCard key={p.id} project={p} onOpen={()=>void openBuilder(p)} onRuntime={()=>void (p.status==='running'?api('/api/projects/'+p.id+'/stop',{method:'POST',body:{}}).then(refreshData):api('/api/projects/'+p.id+'/start',{method:'POST',body:{}}).then(refreshData).catch(e=>setError(e instanceof Error?e.message:'Runtime action failed.')))} />)}</div>}
         </section>}
         {page==='builder'&&selectedProject&&<section>
-          <div className="page-heading builder-heading"><div><button className="back-link" onClick={()=>setPage('projects')}>← Projects</button><h1>{selectedProject.name}</h1><p className="muted">Edit source, build and preview your app.</p></div><div className="action-row"><button className="secondary" onClick={()=>void saveFiles()} disabled={saving}><Save size={15}/>{saving?'Saving…':'Save files'}</button><button className="secondary" onClick={()=>void buildApp()} disabled={building}><Code2 size={15}/>{building?'Deploying…':'Deploy'}</button><button className="primary" onClick={()=>void runApp(selectedProject.status==='running'?'stop':'start')} disabled={running}>{selectedProject.status==='running'?<Square size={15}/>:<Play size={15}/>} {running?'Working…':selectedProject.status==='running'?'Stop app':'Run app'}</button></div></div>
+          <div className="page-heading builder-heading"><div><button className="back-link" onClick={()=>setPage('projects')}>← Projects</button><h1>{selectedProject.name}</h1><p className="muted">Edit source, build and preview your app.</p></div><div className="action-row"><select aria-label="Deployment target" value={selectedConnectionId} onChange={e=>setSelectedConnectionId(e.target.value)} disabled={!connections.length}><option value="">Select server…</option>{connections.map(x=><option key={x.id} value={x.id}>{x.name} · {x.provider.toUpperCase()}</option>)}</select><button className="secondary" onClick={()=>void saveFiles()} disabled={saving}><Save size={15}/>{saving?'Saving…':'Save files'}</button><button className="secondary" onClick={()=>void buildApp()} disabled={building||!connections.length}><Code2 size={15}/>{building?'Deploying…':'Deploy'}</button><button className="primary" onClick={()=>void runApp(selectedProject.status==='running'?'stop':'start')} disabled={running||(selectedProject.status!=='running'&&!connections.length)}>{selectedProject.status==='running'?<Square size={15}/>:<Play size={15}/>} {running?'Working…':selectedProject.status==='running'?'Stop app':'Deploy app'}</button></div></div>
           <div className="builder-grid">
             <div className="editor-panel">
               <div className="panel-title"><span><FileCode2 size={15}/> Source files</span><button className="icon-button" title="Add file" onClick={addFile}><Plus size={16}/></button></div>
