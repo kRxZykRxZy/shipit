@@ -140,10 +140,7 @@ export class Store {
     const r=(await this.rows('SELECT id,user_id AS "userId",project_id AS "projectId",connection_id AS "connectionId",port,process_id AS "processId",public_url AS "publicUrl",root_path AS "rootPath",status,last_request_at AS "lastRequestAt",created_at AS "createdAt",updated_at AS "updatedAt" FROM runtime_apps WHERE user_id=$1 AND project_id=$2',[userId,projectId]))[0];
     return r?appMap(r):null;
   }
-  async getRuntimeByTokenHash(hash:string):Promise<RuntimeApp|null>{
-    const r=(await this.rows('SELECT id,user_id AS "userId",project_id AS "projectId",connection_id AS "connectionId",port,process_id AS "processId",public_url AS "publicUrl",root_path AS "rootPath",status,last_request_at AS "lastRequestAt",created_at AS "createdAt",updated_at AS "updatedAt" FROM runtime_apps WHERE public_token_hash=$1',[hash]))[0];
-    return r?appMap(r):null;
-  }
+
   async listRuntimeByUser(userId:string):Promise<RuntimeApp[]>{
     return (await this.rows('SELECT id,user_id AS "userId",project_id AS "projectId",connection_id AS "connectionId",port,process_id AS "processId",public_url AS "publicUrl",root_path AS "rootPath",status,last_request_at AS "lastRequestAt",created_at AS "createdAt",updated_at AS "updatedAt" FROM runtime_apps WHERE user_id=$1 ORDER BY updated_at DESC',[userId])).map(appMap);
   }
@@ -209,7 +206,7 @@ export class Store {
     return r?jobMap(r):null;
   }
   async listBuildJobs(userId:string,limit=20):Promise<BuildJob[]>{
-    return (await this.rows('SELECT id,user_id AS "userId",project_id AS "projectId",status,logs,exit_code AS "exitCode",billed_seconds AS "billedSeconds",started_at AS "startedAt",finished_at AS "finishedAt",created_at AS "createdAt",updated_at AS "updatedAt" FROM build_jobs WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2',[userId,limit])).map(jobMap);
+    return (await this.rows('SELECT id,user_id AS "userId",project_id AS "projectId",status,logs,exit_code AS "exitCode",started_at AS "startedAt",finished_at AS "finishedAt",created_at AS "createdAt",updated_at AS "updatedAt" FROM build_jobs WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2',[userId,limit])).map(jobMap);
   }
 
   async createByocConnection(row:ByocConnection):Promise<void>{
