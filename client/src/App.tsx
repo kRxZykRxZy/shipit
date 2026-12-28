@@ -15,8 +15,8 @@ interface Usage {plan:'free'|'pro'|'studio';projects:number;connections:number;d
 interface Connection {id:string;name:string;provider:'aws'|'gcp'|'ssh';host:string;sshPort:number;username:string;appPort:number;publicUrl:string|null;}
 interface FileItem {path:string;content:string;}
 interface KeyItem {id:string;name:string;prefix:string;createdAt:string;lastUsedAt:string|null;revokedAt:string|null;}
-interface BuildJob {id:string;status:string;logs:string;exitCode:number|null;billedSeconds:number;}
-interface RuntimeResult {status:string;url:string|null;projectId:string;port:number|null;cpu:number;memoryGb:number;}
+interface BuildJob {id:string;status:string;logs:string;exitCode:number|null;}
+interface RuntimeResult {status:string;url:string|null;projectId:string;port:number|null;provider?:string;}
 interface PublicConfig {development:boolean;appName:string;}
 
 const planNames:Record<string,string>={free:'Free',pro:'Pro',studio:'Studio'};
