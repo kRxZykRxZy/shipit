@@ -221,7 +221,7 @@ export class RuntimeManager {
     const requestUrl=new URL(request.url);
     const base='/app/'+token;
     const remainder=requestUrl.pathname.slice(base.length)||'/';
-    const safePath='/'+remainder.replace(/^\\/+/, '');
+    const safePath='/'+remainder.replace(/^\/+/, '');
     const previewOrigin=new URL(app.previewUrl).origin;
     const target=new URL(safePath+requestUrl.search,app.previewUrl);
     if(target.origin!==previewOrigin)return new Response('Invalid app path',{status:400});
