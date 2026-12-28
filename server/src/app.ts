@@ -45,8 +45,11 @@ export function createApp(deps:AppDependencies):Hono<AppEnv>{
   app.route('/api/billing',billingRoutes);
   app.route('/mcp',mcpRoutes);
 
-  const forward=async(c:import('hono').Context<AppEnv>)=>
-    deps.runtime.proxyRequest(c.req.param('token'),c.req.raw);
+  const forward=async(c:import('hono').Context<AppEnv>)=>{
+    const token=c.req.param('token');
+    if(!token)return new Response('Not found',{status:404});
+    return deps.runtime.proxyRequest(token,c.req.raw);
+  };
   app.all('/app/:token',forward);
   app.all('/app/:token/*',forward);
 
