@@ -11,7 +11,8 @@ import type { SupabaseClient,User as SupabaseUser } from '@supabase/supabase-js'
 
 type Page='overview'|'projects'|'builder'|'settings';
 interface Project {id:string;name:string;description:string|null;createdAt:string;status:string;url:string|null;}
-interface Usage {plan:'free'|'pro'|'studio';month:string;buildMinutesUsed:number;buildMinutesLimit:number;buildMinutesRemaining:number;runningApps:number;globalRunningApps:number;globalRuntimeLimit:number;runtimeCpu:number;runtimeMemoryGb:number;}
+interface Usage {plan:'free'|'pro'|'studio';projects:number;connections:number;deployedApps:number;computeBilling:string;}
+interface Connection {id:string;name:string;provider:'aws'|'gcp'|'ssh';host:string;sshPort:number;username:string;appPort:number;publicUrl:string|null;}
 interface FileItem {path:string;content:string;}
 interface KeyItem {id:string;name:string;prefix:string;createdAt:string;lastUsedAt:string|null;revokedAt:string|null;}
 interface BuildJob {id:string;status:string;logs:string;exitCode:number|null;billedSeconds:number;}
@@ -47,6 +48,9 @@ export default function App(){
   const [keyName,setKeyName]=useState('My MCP client');
   const [keyBusy,setKeyBusy]=useState(false);
   const [billingBusy,setBillingBusy]=useState(false);
+  const [connections,setConnections]=useState<Connection[]>([]);
+  const [connectionBusy,setConnectionBusy]=useState(false);
+  const [connectionForm,setConnectionForm]=useState({name:'',provider:'aws' as 'aws'|'gcp'|'ssh',host:'',sshPort:'22',username:'ubuntu',privateKey:'',hostFingerprint:'',basePath:'/opt/shipit',appPort:'3000',publicUrl:''});
   const [email,setEmail]=useState('');
   const [signInBusy,setSignInBusy]=useState(false);
   const [signInMessage,setSignInMessage]=useState('');
@@ -83,6 +87,7 @@ export default function App(){
   const loadUsage=useCallback(async()=>{
     const data=await api<Usage>('/api/usage');setUsage(data);
   },[]);
+  const loadConnections=useCallback(async()=>{const data=await api<{connections:Connection[]}>('/api/byoc/connections');setConnections(data.connections);},[]);
   const refreshData=useCallback(async()=>{
     setError(null);
     try{await Promise.all([loadProjects(),loadUsage()]);}
@@ -92,7 +97,7 @@ export default function App(){
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(null),3500);return ()=>clearTimeout(t);},[toast]);
 
   const selectedProject=useMemo(()=>projects.find(p=>p.id===selectedId)??null,[projects,selectedId]);
-  const activeCount=usage?.globalRunningApps??projects.filter(p=>p.status==='running').length;
+  const activeCount=usage?.deployedApps??projects.filter(p=>p.status==='running').length;
 
   const createProject=async(e:FormEvent)=>{
     e.preventDefault();if(!projectName.trim())return;
@@ -163,7 +168,7 @@ export default function App(){
   const loadKeys=async()=>{
     const data=await api<{keys:KeyItem[]}>('/api/keys');setKeys(data.keys);
   };
-  useEffect(()=>{if(page==='settings'&&user)void loadKeys().catch(e=>setError(e instanceof Error?e.message:'Could not load API keys.'));},[page,user]);
+  useEffect(()=>{if(page==='settings'&&user){void loadKeys().catch(e=>setError(e instanceof Error?e.message:'Could not load API keys.'));void loadConnections().catch(e=>setError(e instanceof Error?e.message:'Could not load infrastructure.'));}},[page,user,loadConnections]);
   const createKey=async(e:FormEvent)=>{
     e.preventDefault();setKeyBusy(true);setNewKey(null);
     try{const result=await api<{apiKey:string}>('/api/keys',{method:'POST',body:{name:keyName}});setNewKey(result.apiKey);await loadKeys();setToast('API key created. Copy it now; it will not be shown again.');}
@@ -183,6 +188,20 @@ export default function App(){
     if(!window.confirm('Schedule cancellation at the end of the current billing period?'))return;
     try{await api('/api/billing/cancel',{method:'POST',body:{}});setToast('Cancellation request sent to Whop.');await refreshData();}
     catch(e){setError(e instanceof Error?e.message:'Could not cancel subscription.');}
+  };
+  const createConnection=async(e:FormEvent)=>{
+    e.preventDefault();setConnectionBusy(true);setError(null);
+    try{
+      await api('/api/byoc/connections',{method:'POST',body:{...connectionForm,sshPort:Number(connectionForm.sshPort),appPort:Number(connectionForm.appPort),publicUrl:connectionForm.publicUrl||null}});
+      setConnectionForm(v=>({...v,name:'',host:'',privateKey:'',hostFingerprint:'',publicUrl:''}));
+      await Promise.all([loadConnections(),loadUsage()]);setToast('Infrastructure connected.');
+    }catch(e){setError(e instanceof Error?e.message:'Could not connect infrastructure.');}
+    finally{setConnectionBusy(false);}
+  };
+  const deleteConnection=async(id:string)=>{
+    if(!window.confirm('Remove this infrastructure connection?'))return;
+    try{await api('/api/byoc/connections/'+id,{method:'DELETE'});await Promise.all([loadConnections(),loadUsage()]);setToast('Connection removed.');}
+    catch(e){setError(e instanceof Error?e.message:'Could not remove connection.');}
   };
   const signIn=async(e:FormEvent)=>{
     e.preventDefault();if(!authClient||!email.trim())return;
@@ -214,7 +233,7 @@ export default function App(){
         <button className={page==='settings'?'nav-item active':'nav-item'} onClick={()=>setPage('settings')}><SettingsIcon size={17}/> Settings</button>
       </nav>
       <div className="sidebar-bottom">
-        <div className="runtime-meter"><div className="meter-header"><span>Runtime slots</span><span>{activeCount}/{usage?.globalRuntimeLimit??100}</span></div><div className="meter-track"><div style={{width:Math.min(100,activeCount/(usage?.globalRuntimeLimit??100)*100)+'%'}}/></div><p>Apps shut down after 5 min idle.</p></div>
+        <div className="runtime-meter"><div className="meter-header"><span>BYOC infrastructure</span><span>{connections.length} connected</span></div><div className="meter-track"><div style={{width:Math.min(100,connections.length/5*100)+'%'}}/></div><p>Your cloud account pays for all compute directly.</p></div>
         <div className="profile"><div className="avatar">{(user.email??'D').slice(0,1).toUpperCase()}</div><div className="profile-copy"><strong>{user.email??'Developer'}</strong><span>{planNames[usage?.plan??'free']} plan</span></div><button className="icon-button" title="Sign out" onClick={signOut}><LogOut size={16}/></button></div>
       </div>
     </aside>
@@ -226,16 +245,16 @@ export default function App(){
       <div className="page-content">
         {error&&<div className="alert"><span>{error}</span><button onClick={()=>setError(null)}><X size={15}/></button></div>}
         {page==='overview'&&<section>
-          <div className="page-heading"><div><p className="eyebrow">CONTROL PLANE</p><h1>Good to see you.</h1><p className="muted">Your apps, runtimes and usage at a glance.</p></div><button className="primary" onClick={()=>setPage('projects')}><Plus size={16}/> New project</button></div>
+          <div className="page-heading"><div><p className="eyebrow">CONTROL PLANE</p><h1>Good to see you.</h1><p className="muted">Your projects and customer-owned cloud infrastructure.</p></div><button className="primary" onClick={()=>setPage('projects')}><Plus size={16}/> New project</button></div>
           <div className="stat-grid">
             <Stat icon={<Layers3/>} label="Projects" value={String(projects.length)} hint="Saved in your workspace"/>
-            <Stat icon={<Activity/>} label="Running apps" value={String(activeCount)} hint={'Up to '+(usage?.globalRuntimeLimit??100)+' globally active'}/>
-            <Stat icon={<Gauge/>} label="Build minutes" value={usage?usage.buildMinutesUsed+' / '+usage.buildMinutesLimit:'—'} hint={usage?usage.buildMinutesRemaining+' minutes remaining':'This month'}/>
+            <Stat icon={<Activity/>} label="Deployed apps" value={String(activeCount)} hint="Running on your own servers"}/>
+            <Stat icon={<Globe/>} label="Cloud connections" value={String(connections.length||usage?.connections||0)} hint="AWS · Google Cloud · SSH"}/>
             <Stat icon={<Shield/>} label="Current plan" value={planNames[usage?.plan??'free']} hint="Managed by Whop"/>
           </div>
-          <div className="section-head"><div><h2>Your projects</h2><p className="muted">Open the builder or start a runtime.</p></div><button className="text-button" onClick={()=>setPage('projects')}>View all <ArrowUpRight size={14}/></button></div>
+          <div className="section-head"><div><h2>Your projects</h2><p className="muted">Edit your code and deploy to your own cloud.</p></div><button className="text-button" onClick={()=>setPage('projects')}>View all <ArrowUpRight size={14}/></button></div>
           {projects.length===0?<EmptyState onCreate={()=>setPage('projects')}/>:<div className="project-grid">{projects.slice(0,4).map(p=><ProjectCard key={p.id} project={p} onOpen={()=>void openBuilder(p)} onRuntime={()=>void (p.status==='running'?api('/api/projects/'+p.id+'/stop',{method:'POST',body:{}}).then(refreshData):api('/api/projects/'+p.id+'/start',{method:'POST',body:{}}).then(refreshData).catch(e=>setError(e instanceof Error?e.message:'Runtime action failed.')))} />)}</div>}
-          <div className="info-strip"><div className="info-icon"><Zap size={18}/></div><div><strong>Ephemeral by design</strong><p>Source files remain stored in Ship It. Daytona sandboxes are disposable and are removed after five minutes without app traffic.</p></div></div>
+          <div className="info-strip"><div className="info-icon"><Zap size={18}/></div><div><strong>Your cloud, your bill</strong><p>Ship It orchestrates deployments only. Your applications run on infrastructure you own and pay for directly.</p></div></div>
         </section>}
         {page==='projects'&&<section>
           <div className="page-heading"><div><p className="eyebrow">WORKSPACE</p><h1>Projects</h1><p className="muted">Create, edit and run your apps.</p></div></div>
@@ -254,24 +273,24 @@ export default function App(){
             </div>
             <div className="preview-panel">
               <div className="panel-title"><span><Globe size={15}/> Live app</span><div className="panel-actions"><button className="icon-button" onClick={()=>void refreshData()} title="Refresh status"><RefreshCw size={14}/></button>{selectedProject.url&&<a className="icon-button" href={selectedProject.url} target="_blank" rel="noreferrer" title="Open in new tab"><ExternalLink size={14}/></a>}</div></div>
-              {selectedProject.status==='running'&&selectedProject.url?<iframe title="App preview" src={selectedProject.url} className="app-iframe"/>:<div className="preview-empty"><div className="preview-empty-icon"><Rocket size={22}/></div><strong>Your app preview appears here</strong><p>Start the app to launch its isolated Daytona runtime.</p><button className="primary" onClick={()=>void runApp('start')} disabled={running}><Play size={15}/> Start runtime</button></div>}
+              {selectedProject.status==='running'&&selectedProject.url?<iframe title="App preview" src={selectedProject.url} className="app-iframe"/>:<div className="preview-empty"><div className="preview-empty-icon"><Rocket size={22}/></div><strong>Your app preview appears here</strong><p>Connect a server in Settings, then deploy your app to your own infrastructure.</p><button className="primary" onClick={()=>void runApp('start')} disabled={running}><Play size={15}/> Start runtime</button></div>}
               <div className="logs-head"><span><Terminal size={14}/> Runtime logs</span><button className="text-button" onClick={()=>void refreshLogs()}>Refresh</button></div><pre className="logs">{logs||'No logs loaded yet.'}</pre>
-              {build&&<div className="build-status"><span>Latest build</span><strong className={build.status==='succeeded'?'success-text':'failure-text'}>{build.status}</strong><small>{Math.ceil(build.billedSeconds/60)} build minutes used</small></div>}
+              {build&&<div className="build-status"><span>Latest build</span><strong className={build.status==='succeeded'?'success-text':'failure-text'}>{build.status}</strong><small>BYOC deployment job</small></div>}
             </div>
           </div>
         </section>}
         {page==='builder'&&!selectedProject&&<EmptyState onCreate={()=>setPage('projects')}/>}
         {page==='settings'&&<section>
-          <div className="page-heading"><div><p className="eyebrow">ACCOUNT</p><h1>Settings</h1><p className="muted">Plan, build usage and programmatic access.</p></div></div>
+          <div className="page-heading"><div><p className="eyebrow">ACCOUNT</p><h1>Settings</h1><p className="muted">Subscriptions, cloud connections and programmatic access.</p></div></div>
           <div className="settings-grid">
             <div className="settings-main">
-              <div className="panel-card"><div className="card-head"><div><p className="eyebrow">SUBSCRIPTION</p><h2>{planNames[usage?.plan??'free']} plan</h2></div><span className="status-pill">Active</span></div><div className="usage-large"><strong>{usage?.buildMinutesUsed??0}</strong><span> / {usage?.buildMinutesLimit??60} build minutes</span></div><div className="meter-track big"><div style={{width:Math.min(100,(usage?.buildMinutesUsed??0)/Math.max(1,usage?.buildMinutesLimit??60)*100)+'%'}}/></div><p className="muted small">{usage?.buildMinutesRemaining??60} build minutes available this month · {usage?.globalRunningApps??0}/{usage?.globalRuntimeLimit??100} globally active apps · {usage?.runtimeCpu??1} vCPU / {usage?.runtimeMemoryGb??1} GB RAM per runtime.</p><div className="plan-actions"><button className="primary" disabled={billingBusy} onClick={()=>void checkout('pro')}>Upgrade to Pro</button><button className="secondary" disabled={billingBusy} onClick={()=>void checkout('studio')}>Upgrade to Studio</button></div><button className="text-button cancel-plan" onClick={()=>void cancelPlan()}>Cancel subscription at period end</button></div>
+              <div className="panel-card"><div className="card-head"><div><p className="eyebrow">SUBSCRIPTION</p><h2>{planNames[usage?.plan??'free']} plan</h2></div><span className="status-pill">Active</span></div><div className="usage-large"><strong>{usage?.projects??projects.length}</strong><span> projects · {usage?.connections??connections.length} cloud connections</span></div><p className="muted small">Ship It does not provide, rent or meter compute. Your cloud provider bills your account directly.</p><div className="plan-actions"><button className="primary" disabled={billingBusy} onClick={()=>void checkout('pro')}>Upgrade to Pro</button><button className="secondary" disabled={billingBusy} onClick={()=>void checkout('studio')}>Upgrade to Studio</button></div><button className="text-button cancel-plan" onClick={()=>void cancelPlan()}>Cancel subscription at period end</button></div>
               <div className="panel-card"><div className="card-head"><div><p className="eyebrow">DEVELOPER ACCESS</p><h2>MCP API keys</h2></div><KeyRound size={20}/></div><p className="muted">Create a key for your AI agent or MCP client. The full secret appears once; only its hash is stored.</p><form className="key-create" onSubmit={createKey}><input value={keyName} onChange={e=>setKeyName(e.target.value)} maxLength={60} aria-label="API key name"/><button className="primary" disabled={keyBusy||!keyName.trim()}><Plus size={15}/>{keyBusy?'Creating…':'Create key'}</button></form>
                 {newKey&&<div className="new-key"><div><Check size={15}/> Copy this key now</div><code>{newKey}</code><button className="secondary" onClick={()=>void navigator.clipboard.writeText(newKey)}><Copy size={14}/> Copy</button></div>}
                 <div className="key-list">{keys.filter(k=>!k.revokedAt).map(k=><div className="key-row" key={k.id}><div><strong>{k.name}</strong><small>{k.prefix}… · {k.lastUsedAt?'Used '+new Date(k.lastUsedAt).toLocaleString():'Never used'}</small></div><button className="danger-link" onClick={()=>void revokeKey(k.id)}>Revoke</button></div>)}{keys.every(k=>k.revokedAt)&&<p className="muted small">No active API keys yet.</p>}</div><div className="endpoint-box"><span>Streamable HTTP endpoint</span><code>{window.location.origin}/mcp?apiKey=YOUR_KEY</code><small>Alternatively, set Authorization: Bearer YOUR_KEY.</small></div>
               </div>
             </div>
-            <aside className="settings-side"><div className="panel-card"><h3>Plan limits</h3><div className="limit-row"><span>Free projects</span><strong>1</strong></div><div className="limit-row"><span>Pro projects</span><strong>10</strong></div><div className="limit-row"><span>Studio projects</span><strong>50</strong></div><div className="limit-row"><span>Free compute</span><strong>1 vCPU · 1 GB RAM</strong></div><div className="limit-row"><span>Pro compute</span><strong>2 vCPU · 4 GB RAM</strong></div><div className="limit-row"><span>Studio compute</span><strong>4 vCPU · 8 GB RAM</strong></div><div className="limit-row"><span>Concurrent runtimes</span><strong>100 global</strong></div><div className="limit-row"><span>Idle shutdown</span><strong>5 minutes</strong></div></div><div className="panel-card security-card"><Shield size={20}/><h3>Security model</h3><p>Each running app uses a separate Daytona sandbox. Runtime credentials are encrypted at rest. App source is kept in Ship It storage and restored when a runtime starts.</p></div></aside>
+            <aside className="settings-side"><div className="panel-card"><h3>Plan limits</h3><div className="limit-row"><span>Free projects</span><strong>3</strong></div><div className="limit-row"><span>Pro projects</span><strong>25</strong></div><div className="limit-row"><span>Studio projects</span><strong>100</strong></div><div className="limit-row"><span>Infrastructure providers</span><strong>AWS · GCP · SSH</strong></div><div className="limit-row"><span>Compute charges</span><strong>Paid directly by you</strong></div></div><div className="panel-card security-card"><Shield size={20}/><h3>BYOC security</h3><p>SSH private keys are encrypted at rest. Host keys are pinned using SHA256 fingerprints. Ship It sends source files and deployment commands to the server you connect.</p></div></aside>
           </div>
         </section>}
       </div>
