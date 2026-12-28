@@ -37,6 +37,16 @@ runtimeRoutes.post('/:id/build',async c=>{
     return c.json({error:message},status);
   }
 });
+runtimeRoutes.post('/:id/diagnose',async c=>{
+  const user=c.get('user');if(!user)return c.json({error:'Sign in required.'},401);
+  try{return c.json(await c.get('runtime').diagnoseDeployment(user.id,c.req.param('id')));}
+  catch(e){return c.json({error:e instanceof Error?e.message:'Could not diagnose deployment.'},404);}
+});
+runtimeRoutes.post('/:id/rollback',async c=>{
+  const user=c.get('user');if(!user)return c.json({error:'Sign in required.'},401);
+  try{return c.json(await c.get('runtime').rollbackApp(user.id,c.req.param('id')));}
+  catch(e){return c.json({error:e instanceof Error?e.message:'Rollback failed.'},502);}
+});
 runtimeRoutes.get('/builds/:jobId',async c=>{
   const user=c.get('user');if(!user)return c.json({error:'Sign in required.'},401);
   try{return c.json({job:await c.get('runtime').getBuildJob(user.id,c.req.param('jobId'))});}

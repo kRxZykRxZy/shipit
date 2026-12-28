@@ -19,7 +19,7 @@ interface BuildJob {id:string;status:string;logs:string;exitCode:number|null;}
 interface RuntimeResult {status:string;url:string|null;projectId:string;port:number|null;provider?:string;}
 interface PublicConfig {development:boolean;appName:string;}
 
-const planNames:Record<string,string>={free:'Free',pro:'Pro',studio:'Studio'};
+const planNames:Record<string,string>={free:'Free',pro:'Pro',studio:'Teams'};
 const fmtDate=(value:string)=>new Date(value).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
 
 export default function App(){
@@ -166,6 +166,16 @@ export default function App(){
     }catch(e){setError(e instanceof Error?e.message:'Build failed.');}
     finally{setBuilding(false);}
   };
+  const diagnoseDeployment=async()=>{
+    if(!selectedId)return;
+    try{const result=await api<{diagnosis:{summary:string;likelyCause:string;recommendedActions:string[]};logs:string}>('/api/projects/'+selectedId+'/diagnose',{method:'POST',body:{}});setLogs(result.logs+'\\n\\nDIAGNOSIS: '+result.diagnosis.summary+'\\n'+result.diagnosis.likelyCause+'\\n'+result.diagnosis.recommendedActions.map((x,i)=>(i+1)+'. '+x).join('\\n'));setToast('Deployment diagnosis ready.');}
+    catch(e){setError(e instanceof Error?e.message:'No failed deployment to diagnose.');}
+  };
+  const rollbackDeployment=async()=>{
+    if(!selectedId||!window.confirm('Restore the most recent pre-deployment backup on this server?'))return;
+    try{const result=await api<{status:string}>('/api/projects/'+selectedId+'/rollback',{method:'POST',body:{}});await refreshData();setToast(result.status==='rolled_back'?'Deployment rolled back.':'Rollback completed.');}
+    catch(e){setError(e instanceof Error?e.message:'Rollback failed.');}
+  };
   const loadKeys=async()=>{
     const data=await api<{keys:KeyItem[]}>('/api/keys');setKeys(data.keys);
   };
@@ -181,6 +191,7 @@ export default function App(){
     catch(e){setError(e instanceof Error?e.message:'Could not revoke API key.');}
   };
   const checkout=async(planId:'pro'|'studio')=>{
+    if(planId==='studio'){setError('Teams is priced at $49/month and is coming soon. Team workspaces and approvals are not enabled yet.');return;}
     setBillingBusy(true);setError(null);
     try{const result=await api<{purchaseUrl:string}>('/api/billing/checkout',{method:'POST',body:{planId}});window.location.assign(result.purchaseUrl);}
     catch(e){setError(e instanceof Error?e.message:'Could not start checkout.');setBillingBusy(false);}
@@ -263,7 +274,7 @@ export default function App(){
           {projects.length===0?<EmptyState onCreate={()=>document.getElementById('project-name')?.focus()}/>:<div className="project-grid">{projects.map(p=><ProjectCard key={p.id} project={p} onOpen={()=>void openBuilder(p)} onRuntime={()=>void (p.status==='running'?api('/api/projects/'+p.id+'/stop',{method:'POST',body:{}}).then(refreshData):api('/api/projects/'+p.id+'/start',{method:'POST',body:{}}).then(refreshData).catch(e=>setError(e instanceof Error?e.message:'Runtime action failed.')))} />)}</div>}
         </section>}
         {page==='builder'&&selectedProject&&<section>
-          <div className="page-heading builder-heading"><div><button className="back-link" onClick={()=>setPage('projects')}>← Projects</button><h1>{selectedProject.name}</h1><p className="muted">Edit source, build and preview your app.</p></div><div className="action-row"><select aria-label="Deployment target" value={selectedConnectionId} onChange={e=>setSelectedConnectionId(e.target.value)} disabled={!connections.length}><option value="">Select server…</option>{connections.map(x=><option key={x.id} value={x.id}>{x.name} · {x.provider.toUpperCase()}</option>)}</select><button className="secondary" onClick={()=>void saveFiles()} disabled={saving}><Save size={15}/>{saving?'Saving…':'Save files'}</button><button className="secondary" onClick={()=>void buildApp()} disabled={building||!connections.length}><Code2 size={15}/>{building?'Deploying…':'Deploy'}</button><button className="primary" onClick={()=>void runApp(selectedProject.status==='running'?'stop':'start')} disabled={running||(selectedProject.status!=='running'&&!connections.length)}>{selectedProject.status==='running'?<Square size={15}/>:<Play size={15}/>} {running?'Working…':selectedProject.status==='running'?'Stop app':'Deploy app'}</button></div></div>
+          <div className="page-heading builder-heading"><div><button className="back-link" onClick={()=>setPage('projects')}>← Projects</button><h1>{selectedProject.name}</h1><p className="muted">Edit source, build and preview your app.</p></div><div className="action-row"><select aria-label="Deployment target" value={selectedConnectionId} onChange={e=>setSelectedConnectionId(e.target.value)} disabled={!connections.length}><option value="">Select server…</option>{connections.map(x=><option key={x.id} value={x.id}>{x.name} · {x.provider.toUpperCase()}</option>)}</select><button className="secondary" onClick={()=>void saveFiles()} disabled={saving}><Save size={15}/>{saving?'Saving…':'Save files'}</button><button className="secondary" onClick={()=>void buildApp()} disabled={building||!connections.length}><Code2 size={15}/>{building?'Deploying…':'Deploy'}</button><button className="secondary" onClick={()=>void diagnoseDeployment()} disabled={!selectedId}>Diagnose</button><button className="secondary" onClick={()=>void rollbackDeployment()} disabled={!selectedId||selectedProject.status!=='running'}>Rollback</button><button className="primary" onClick={()=>void runApp(selectedProject.status==='running'?'stop':'start')} disabled={running||(selectedProject.status!=='running'&&!connections.length)}>{selectedProject.status==='running'?<Square size={15}/>:<Play size={15}/>} {running?'Working…':selectedProject.status==='running'?'Stop app':'Deploy app'}</button></div></div>
           <div className="builder-grid">
             <div className="editor-panel">
               <div className="panel-title"><span><FileCode2 size={15}/> Source files</span><button className="icon-button" title="Add file" onClick={addFile}><Plus size={16}/></button></div>
@@ -304,13 +315,13 @@ export default function App(){
           </div>
           <div className="settings-grid">
             <div className="settings-main">
-              <div className="panel-card"><div className="card-head"><div><p className="eyebrow">SUBSCRIPTION</p><h2>{planNames[usage?.plan??'free']} plan</h2></div><span className="status-pill">Active</span></div><div className="usage-large"><strong>{usage?.projects??projects.length}</strong><span> projects · {usage?.connections??connections.length} cloud connections</span></div><p className="muted small">Ship It does not provide, rent or meter compute. Your cloud provider bills your account directly.</p><div className="plan-actions"><button className="primary" disabled={billingBusy} onClick={()=>void checkout('pro')}>Upgrade to Pro</button><button className="secondary" disabled={billingBusy} onClick={()=>void checkout('studio')}>Upgrade to Studio</button></div><button className="text-button cancel-plan" onClick={()=>void cancelPlan()}>Cancel subscription at period end</button></div>
+              <div className="panel-card"><div className="card-head"><div><p className="eyebrow">SUBSCRIPTION</p><h2>{planNames[usage?.plan??'free']} plan</h2></div><span className="status-pill">Active</span></div><div className="usage-large"><strong>{usage?.projects??projects.length}</strong><span> projects · {usage?.connections??connections.length} cloud connections</span></div><p className="muted small">Ship It does not provide, rent or meter compute. Your cloud provider bills your account directly.</p><div className="plan-actions"><button className="primary" disabled={billingBusy} onClick={()=>void checkout('pro')}>Pro · $19/month</button><button className="secondary" disabled>Teams · $49/month · Coming soon</button></div><button className="text-button cancel-plan" onClick={()=>void cancelPlan()}>Cancel subscription at period end</button></div>
               <div className="panel-card"><div className="card-head"><div><p className="eyebrow">DEVELOPER ACCESS</p><h2>MCP API keys</h2></div><KeyRound size={20}/></div><p className="muted">Create a key for your AI agent or MCP client. The full secret appears once; only its hash is stored.</p><form className="key-create" onSubmit={createKey}><input value={keyName} onChange={e=>setKeyName(e.target.value)} maxLength={60} aria-label="API key name"/><button className="primary" disabled={keyBusy||!keyName.trim()}><Plus size={15}/>{keyBusy?'Creating…':'Create key'}</button></form>
                 {newKey&&<div className="new-key"><div><Check size={15}/> Copy this key now</div><code>{newKey}</code><button className="secondary" onClick={()=>void navigator.clipboard.writeText(newKey)}><Copy size={14}/> Copy</button></div>}
                 <div className="key-list">{keys.filter(k=>!k.revokedAt).map(k=><div className="key-row" key={k.id}><div><strong>{k.name}</strong><small>{k.prefix}… · {k.lastUsedAt?'Used '+new Date(k.lastUsedAt).toLocaleString():'Never used'}</small></div><button className="danger-link" onClick={()=>void revokeKey(k.id)}>Revoke</button></div>)}{keys.every(k=>k.revokedAt)&&<p className="muted small">No active API keys yet.</p>}</div><div className="endpoint-box"><span>Streamable HTTP endpoint</span><code>{window.location.origin}/mcp?apiKey=YOUR_KEY</code><small>Alternatively, set Authorization: Bearer YOUR_KEY.</small></div>
               </div>
             </div>
-            <aside className="settings-side"><div className="panel-card"><h3>Plan limits</h3><div className="limit-row"><span>Free projects</span><strong>3</strong></div><div className="limit-row"><span>Pro projects</span><strong>25</strong></div><div className="limit-row"><span>Studio projects</span><strong>100</strong></div><div className="limit-row"><span>Infrastructure providers</span><strong>AWS · GCP · SSH</strong></div><div className="limit-row"><span>Compute charges</span><strong>Paid directly by you</strong></div></div><div className="panel-card security-card"><Shield size={20}/><h3>BYOC security</h3><p>SSH private keys are encrypted at rest. Host keys are pinned using SHA256 fingerprints. Ship It sends source files and deployment commands to the server you connect.</p></div></aside>
+            <aside className="settings-side"><div className="panel-card"><h3>Plans & features</h3><div className="limit-row"><span>Free</span><strong>$0 / month</strong></div><div className="limit-row"><span>Pro</span><strong>$19 / month</strong></div><div className="limit-row"><span>Teams</span><strong>$49 / month</strong></div><div className="limit-row"><span>Projects & connections</span><strong>Unlimited</strong></div><div className="limit-row"><span>Compute charges</span><strong>Paid directly by you</strong></div></div><div className="panel-card security-card"><Shield size={20}/><h3>BYOC security</h3><p>SSH private keys are encrypted at rest. Host keys are pinned using SHA256 fingerprints. Ship It sends source files and deployment commands to the server you connect.</p></div></aside>
           </div>
         </section>}
       </div>

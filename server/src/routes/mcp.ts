@@ -19,7 +19,12 @@ const tools=[
   {name:'build_status',description:'Get the result and logs of a build job.',inputSchema:{type:'object',properties:{jobId:{type:'string'}},required:['jobId']}},
   {name:'get_usage',description:'Read account plan and project counts. Ship It does not meter compute.',inputSchema:{type:'object',properties:{}}},
   {name:'list_connections',description:'List connected customer-owned AWS, Google Cloud or custom SSH servers.',inputSchema:{type:'object',properties:{}}},
-  {name:'deploy_project',description:'Upload, install, build and launch a project on the selected customer-owned server. The customer pays the cloud provider directly.',inputSchema:{type:'object',properties:{projectId:{type:'string'},connectionId:{type:'string'}},required:['projectId','connectionId']}}
+  {name:'deploy_project',description:'Deploy a project to the selected customer-owned server. Ship It checks the deployment result and returns logs; the customer pays the cloud provider directly.',inputSchema:{type:'object',properties:{projectId:{type:'string'},connectionId:{type:'string'}},required:['projectId','connectionId']}},
+  {name:'rollback_deployment',description:'Restore the most recent pre-deployment backup on the connected server and verify the app responds.',inputSchema:{type:'object',properties:{projectId:{type:'string'}},required:['projectId']}},
+  {name:'diagnose_deployment',description:'Analyse the latest failed deployment logs, identify likely causes and recommend concrete fixes.',inputSchema:{type:'object',properties:{projectId:{type:'string'}},required:['projectId']}},
+  {name:'prepare_server',description:'Install Node.js, npm, Caddy and curl on an existing Ubuntu/Debian or Fedora/RHEL server. Requires sudo package-manager permissions.',inputSchema:{type:'object',properties:{connectionId:{type:'string'}},required:['connectionId']}},
+  {name:'configure_domain',description:'Configure a public domain as a Caddy reverse proxy to an app port and enable automatic HTTPS. DNS must already point to the selected server; requires Caddy and sudo.',inputSchema:{type:'object',properties:{connectionId:{type:'string'},domain:{type:'string'},port:{type:'number'}},required:['connectionId','domain','port']}},
+  {name:'inspect_server',description:'Inspect basic health of a connected server: load, memory, disk, Node.js and Docker availability.',inputSchema:{type:'object',properties:{connectionId:{type:'string'}},required:['connectionId']}}
 ];
 const rate=new Map<string,{start:number;count:number}>();
 function allowed(userId:string):boolean{
@@ -77,6 +82,13 @@ mcpRoutes.post('/',async c=>{
       case 'build_status':value={job:await runtime.getBuildJob(key.userId,stringArg(args,'jobId'))};break;
       case 'get_usage':value={computeBilling:'BYOC: cloud compute is paid directly by the customer',connections:(await store.listByocConnections(key.userId)).map(({id,name,provider,host,appPort})=>({id,name,provider,host,appPort}))};break;
       case 'list_connections':value={connections:(await store.listByocConnections(key.userId)).map(({id,name,provider,host,sshPort,username,appPort,publicUrl})=>({id,name,provider,host,sshPort,username,appPort,publicUrl}))};break;
+      case 'rollback_deployment':value=await runtime.rollbackApp(key.userId,stringArg(args,'projectId'));break;
+      case 'diagnose_deployment':value=await runtime.diagnoseDeployment(key.userId,stringArg(args,'projectId'));break;
+      case 'prepare_server':value=await runtime.prepareServer(key.userId,stringArg(args,'connectionId'));break;
+      case 'configure_domain':{
+        const port=Number(args.port);value=await runtime.configureDomain(key.userId,stringArg(args,'connectionId'),stringArg(args,'domain'),port);break;
+      }
+      case 'inspect_server':value=await runtime.inspectServer(key.userId,stringArg(args,'connectionId'));break;
       case 'deploy_project':{
         const project=await store.getProject(key.userId,stringArg(args,'projectId'));if(!project)throw new Error('Project not found.');
         const connection=await store.getByocConnection(key.userId,stringArg(args,'connectionId'));if(!connection)throw new Error('BYOC connection not found.');

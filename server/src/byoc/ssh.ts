@@ -54,6 +54,9 @@ export async function deployOverSsh(config:Config,connection:ByocConnection,proj
     const root=connection.basePath.replace(/\/$/,'')+'/'+projectId.replace(/[^a-zA-Z0-9_-]/g,'');
     const prep=await exec(client,'mkdir -p '+shellQuote(root),20000);
     if(prep.code!==0)throw new Error('Could not create remote project directory: '+prep.output);
+    const backupName='.shipit-backup-'+Date.now()+'.tar.gz';
+    const backup=await exec(client,'if test -f '+shellQuote(root+'/package.json')+'; then tar -czf '+shellQuote(root+'/'+backupName)+' --exclude=\'.shipit-backup-*\' -C '+shellQuote(root)+' .; fi',60000);
+    if(backup.code!==0)throw new Error('Could not create pre-deployment backup: '+backup.output);
     for(const file of files){
       const target=root+'/'+file.path;
       const dir=target.slice(0,target.lastIndexOf('/'));
