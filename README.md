@@ -37,7 +37,7 @@ Open http://localhost:5173. Development mode uses SQLite and a local development
 ## Production setup
 
 1. Create a Supabase project and enable Email OTP/magic links.
-2. Apply migrations in order: `001_initial.sql`, `002_runtime_resources.sql`, and `003_byoc_connections.sql`. Migration 002 is retained for upgrades from the former Daytona schema; new runtime CPU/RAM fields are unused.
+2. Apply migrations in order: `001_initial.sql`, `002_runtime_resources.sql` (legacy no-op), `003_byoc_connections.sql`, and `004_remove_managed_compute.sql`. Migration 002 is retained for upgrades from the former Daytona schema; new runtime CPU/RAM fields are unused.
 3. Set `NODE_ENV=production`, `DATABASE_DRIVER=supabase`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and server-only `SUPABASE_DB_URL`.
 4. Set `APP_URL` to the public HTTPS origin and generate a 32-byte base64 encryption key:
 
