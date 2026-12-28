@@ -1,4 +1,5 @@
 import { mkdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import postgres from 'postgres';
@@ -85,7 +86,7 @@ export class Store {
   async createProject(userId:string,name:string,description:string|null):Promise<Project>{
     const now=isoNow();const rows=await this.rows(
       'INSERT INTO projects(id,user_id,name,description,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$5) RETURNING id,user_id AS "userId",name,description,created_at AS "createdAt",updated_at AS "updatedAt"',
-      [crypto.randomUUID(),userId,name,description,now]);
+      [randomUUID(),userId,name,description,now]);
     return projectMap(rows[0]!);
   }
   async listProjects(userId:string):Promise<Project[]>{
@@ -103,6 +104,9 @@ export class Store {
     return r?projectMap(r):null;
   }
   async deleteProject(userId:string,id:string):Promise<void>{
+    await this.exec('DELETE FROM project_files WHERE project_id=$1',[id]);
+    await this.exec('DELETE FROM runtime_apps WHERE user_id=$1 AND project_id=$2',[userId,id]);
+    await this.exec('DELETE FROM build_jobs WHERE user_id=$1 AND project_id=$2',[userId,id]);
     await this.exec('DELETE FROM projects WHERE user_id=$1 AND id=$2',[userId,id]);
   }
   async listFiles(projectId:string):Promise<ProjectFile[]>{
@@ -155,9 +159,11 @@ export class Store {
   async revokeApiKey(userId:string,id:string):Promise<void>{await this.exec('UPDATE api_keys SET revoked_at=$1 WHERE user_id=$2 AND id=$3 AND revoked_at IS NULL',[isoNow(),userId,id]);}
 
   async getPlan(userId:string):Promise<PlanId>{
-    const r=(await this.rows('SELECT plan_id AS "planId",status FROM subscriptions WHERE user_id=$1',[userId]))[0];
+    const r=(await this.rows('SELECT plan_id AS "planId",status,current_period_end AS "currentPeriodEnd" FROM subscriptions WHERE user_id=$1',[userId]))[0];
     if(!r)return 'free';
-    const access=['active','trialing','completed'].includes(String(r.status));
+    const status=String(r.status);
+    const access=['active','trialing','completed'].includes(status) ||
+      (status==='past_due' && typeof r.currentPeriodEnd==='string' && Date.parse(r.currentPeriodEnd)+3*86_400_000>Date.now());
     return access&&['pro','studio'].includes(String(r.planId))?String(r.planId) as PlanId:'free';
   }
   async getSubscription(userId:string):Promise<Subscription|null>{

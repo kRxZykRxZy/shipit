@@ -121,7 +121,7 @@ export class RuntimeManager {
       id:app?.id??randomUUID(),userId,projectId,sandboxId:null,port:this.config.daytonaAppPort,processId:null,
       publicTokenHash:app?.publicTokenHash??sha256(token),
       publicTokenEncrypted:app?.publicTokenEncrypted??encrypt(this.config.encryptionKey,token),
-      previewUrl:null,previewTokenEncrypted:null,rootPath:'workspace/shipit-'+projectId.replace(/[^a-zA-Z0-9_-]/g,''),
+      previewUrl:null,previewTokenEncrypted:null,rootPath:'shipit-'+projectId.replace(/[^a-zA-Z0-9_-]/g,''),
       status:'starting',lastRequestAt:timestamp,createdAt:app?.createdAt??timestamp,updatedAt:timestamp
     };
     await this.withAllocationLock(async()=>{
@@ -168,7 +168,8 @@ export class RuntimeManager {
     }
   }
   private async writeFiles(sandboxId:string,root:string,files:ProjectFile[]):Promise<void>{
-    await this.daytona.execute(sandboxId,'mkdir -p '+shellQuote(root),'workspace',30);
+    const prepared=await this.daytona.execute(sandboxId,'mkdir -p '+shellQuote(root),'workspace',30);
+    if(prepared.exitCode!==0)throw new Error('Could not prepare project workspace: '+prepared.result);
     for(const file of validateFiles(files)){
       const target=root+'/'+file.path;
       const directory=target.slice(0,target.lastIndexOf('/'));
@@ -194,7 +195,7 @@ export class RuntimeManager {
   async getLogs(userId:string,projectId:string):Promise<string>{
     const app=await this.db.getRuntimeByProject(userId,projectId);
     if(!app||app.status!=='running'||!app.sandboxId)return 'App is not running.';
-    const r=await this.daytona.execute(app.sandboxId,'tail -n 200 '+shellQuote(app.rootPath+'/.shipit.log'),app.rootPath,20);
+    const r=await this.daytona.execute(app.sandboxId,'tail -n 200 .shipit.log',app.rootPath,20);
     return r.result;
   }
 
@@ -267,11 +268,12 @@ export class RuntimeManager {
         cpu:this.config.daytonaBuildCpu,memory:this.config.daytonaBuildMemoryGb,disk:this.config.daytonaBuildDiskGb
       });
       sandboxId=sandbox.id;
-      await this.writeFiles(sandboxId,'workspace/build-'+job.id,files);
-      const install=await this.daytona.execute(sandboxId,'npm install --no-audit --no-fund','workspace/build-'+job.id,Math.min(600,remaining));
+      const buildRoot='build-'+job.id;
+      await this.writeFiles(sandboxId,buildRoot,files);
+      const install=await this.daytona.execute(sandboxId,'npm install --no-audit --no-fund',buildRoot,Math.min(600,remaining));
       logs=install.result;
       if(install.exitCode!==0){exitCode=install.exitCode;throw new Error('npm install failed.');}
-      const build=await this.daytona.execute(sandboxId,'npm run build','workspace/build-'+job.id,Math.min(1800,remaining));
+      const build=await this.daytona.execute(sandboxId,'npm run build',buildRoot,Math.min(1800,remaining));
       logs+='\n'+build.result;exitCode=build.exitCode;
       if(exitCode!==0)throw new Error('npm run build exited with code '+exitCode+'.');
       job.status='succeeded';
