@@ -20,6 +20,7 @@ const tools=[
   {name:'get_usage',description:'Read account plan and project counts. Ship It does not meter compute.',inputSchema:{type:'object',properties:{}}},
   {name:'list_connections',description:'List connected customer-owned AWS, Google Cloud or custom SSH servers.',inputSchema:{type:'object',properties:{}}},
   {name:'deploy_project',description:'Deploy a project to the selected customer-owned server. Ship It checks the deployment result and returns logs; the customer pays the cloud provider directly.',inputSchema:{type:'object',properties:{projectId:{type:'string'},connectionId:{type:'string'}},required:['projectId','connectionId']}},
+  {name:'rollback_deployment',description:'Restore the most recent pre-deployment backup on the connected server and verify the app responds.',inputSchema:{type:'object',properties:{projectId:{type:'string'}},required:['projectId']}},
   {name:'diagnose_deployment',description:'Analyse the latest failed deployment logs, identify likely causes and recommend concrete fixes.',inputSchema:{type:'object',properties:{projectId:{type:'string'}},required:['projectId']}},
   {name:'inspect_server',description:'Inspect basic health of a connected server: load, memory, disk, Node.js and Docker availability.',inputSchema:{type:'object',properties:{connectionId:{type:'string'}},required:['connectionId']}}
 ];
@@ -79,6 +80,7 @@ mcpRoutes.post('/',async c=>{
       case 'build_status':value={job:await runtime.getBuildJob(key.userId,stringArg(args,'jobId'))};break;
       case 'get_usage':value={computeBilling:'BYOC: cloud compute is paid directly by the customer',connections:(await store.listByocConnections(key.userId)).map(({id,name,provider,host,appPort})=>({id,name,provider,host,appPort}))};break;
       case 'list_connections':value={connections:(await store.listByocConnections(key.userId)).map(({id,name,provider,host,sshPort,username,appPort,publicUrl})=>({id,name,provider,host,sshPort,username,appPort,publicUrl}))};break;
+      case 'rollback_deployment':value=await runtime.rollbackApp(key.userId,stringArg(args,'projectId'));break;
       case 'diagnose_deployment':value=await runtime.diagnoseDeployment(key.userId,stringArg(args,'projectId'));break;
       case 'inspect_server':value=await runtime.inspectServer(key.userId,stringArg(args,'connectionId'));break;
       case 'deploy_project':{
