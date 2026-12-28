@@ -52,8 +52,10 @@ export async function deployOverSsh(config:Config,connection:ByocConnection,proj
     if(pkg){try{scripts=(JSON.parse(pkg.content) as {scripts?:Record<string,unknown>}).scripts??{};}catch{throw new Error('package.json contains invalid JSON.');}}
     const install=await exec(client,'cd '+shellQuote(root)+' && npm install --no-audit --no-fund',600000);
     if(install.code!==0)throw new Error('Dependency installation failed: '+install.output.slice(-4000));
+    let buildOutput='';
     if(typeof scripts.build==='string'){
       const build=await exec(client,'cd '+shellQuote(root)+' && npm run build',600000);
+      buildOutput=build.output;
       if(build.code!==0)throw new Error('Build failed: '+build.output.slice(-4000));
     }
     const start=typeof scripts.start==='string'?'npm run start':'node server.js';
@@ -62,7 +64,7 @@ export async function deployOverSsh(config:Config,connection:ByocConnection,proj
     if(started.code!==0)throw new Error('Could not start application: '+started.output);
     const health=await exec(client,'sleep 2; curl -fsS --max-time 5 http://127.0.0.1:'+connection.appPort+'/ >/dev/null',20000);
     if(health.code!==0)throw new Error('Deployment started but the application did not respond on port '+connection.appPort+'. Check its logs on the server.');
-    return {status:'deployed',url:connection.publicUrl??'http://'+connection.host+':'+connection.appPort,provider:connection.provider,host:connection.host,port:connection.appPort,logs:install.output.slice(-3000)+'\n'+started.output};
+    return {status:'deployed',url:connection.publicUrl??'http://'+connection.host+':'+connection.appPort,provider:connection.provider,host:connection.host,port:connection.appPort,logs:(install.output+'\n'+buildOutput+'\n'+started.output).slice(-10000)};
   });
 }
 export async function testSsh(config:Config,connection:ByocConnection){
