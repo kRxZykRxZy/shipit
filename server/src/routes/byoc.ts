@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import type { AppEnv } from '../auth.js';
 import { encrypt } from '../lib/crypto.js';
-import { testSsh, deployOverSsh } from '../byoc/ssh.js';
+import { testSsh } from '../byoc/ssh.js';
 import type { ByocConnection, CloudProvider } from '../db/store.js';
 
 export const byocRoutes = new Hono<AppEnv>();
@@ -54,6 +54,6 @@ byocRoutes.post('/projects/:id/deploy',async c=>{
   if(typeof b?.connectionId!=='string')return c.json({error:'connectionId is required.'},400);
   const project=await c.get('db').getProject(user.id,c.req.param('id'));if(!project)return c.json({error:'Project not found.'},404);
   const connection=await c.get('db').getByocConnection(user.id,b.connectionId);if(!connection)return c.json({error:'BYOC connection not found.'},404);
-  try{const files=await c.get('db').listFiles(project.id);return c.json({deployment:await deployOverSsh(c.get('config'),connection,project.id,files)});}
+  try{return c.json({deployment:await c.get('runtime').startApp(user.id,project.id,connection.id)});}
   catch(e){return c.json({error:e instanceof Error?e.message:'Deployment failed.'},502);}
 });
