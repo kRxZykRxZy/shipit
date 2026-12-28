@@ -64,7 +64,7 @@ export class DaytonaClient {
     await this.control('/api/sandbox/'+encodeURIComponent(id),{method:'DELETE'});
   }
 
-  async execute(id:string,command:string,cwd='workspace',timeout=60):Promise<CommandResult>{
+  async execute(id:string,command:string,cwd='/workspace',timeout=60):Promise<CommandResult>{
     const endpoint=new URL('/toolbox/'+encodeURIComponent(id)+'/process/execute',this.config.daytonaToolboxBase);
     const response=await fetch(endpoint,{
       method:'POST',
