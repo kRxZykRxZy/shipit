@@ -1,14 +1,28 @@
 import { Client, type SFTPWrapper } from 'ssh2';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import type { ByocConnection, ProjectFile } from '../db/store.js';
 import type { Config } from '../config.js';
 import { decrypt, shellQuote } from '../lib/crypto.js';
 
+function isPublicAddress(address:string):boolean{
+  const version=isIP(address);
+  if(version===4){
+    const p=address.split('.').map(Number),a=p[0]!,b=p[1]!,c=p[2]!;
+    return !(a===0||a===10||a===127||(a===100&&b>=64&&b<=127)||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&(b===0||b===2||b===168))||(a===198&&(b===18||b===19||b===51))||(a===203&&b===0&&c===113)||a>=224);
+  }
+  if(version===6)return !(/^::$|^::1$|^::ffff:|^fc|^fd|^fe[89ab]|^ff/i.test(address));
+  return false;
+}
 export async function withSsh<T>(config:Config,connection:ByocConnection,fn:(client:Client)=>Promise<T>):Promise<T>{
+  const addresses=await lookup(connection.host,{all:true,verbatim:true});
+  const target=addresses.find(item=>isPublicAddress(item.address));
+  if(!target)throw new Error('SSH host must resolve to a public IP address. Private, loopback and link-local targets are blocked.');
   const client=new Client();
   await new Promise<void>((resolve,reject)=>{
     client.once('ready',resolve);client.once('error',reject);
     client.connect({
-      host:connection.host,port:connection.sshPort,username:connection.username,
+      host:target.address,port:connection.sshPort,username:connection.username,
       privateKey:decrypt(config.encryptionKey,connection.privateKeyEncrypted),
       hostHash:'sha256',hostVerifier:(hash:string)=>hash.replace(/=+$/,'')===connection.hostFingerprint.replace(/^SHA256:/,'').replace(/=+$/,''),
       readyTimeout:15000,keepaliveInterval:10000
