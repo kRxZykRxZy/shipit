@@ -8,7 +8,6 @@ async function main(){
   const config=loadConfig();
   const db=new Store(config);
   const runtime=new RuntimeManager(config,db);
-  runtime.startReaper();
   const app=createApp({config,db,runtime});
   const server=serve({fetch:app.fetch,port:config.port,hostname:'0.0.0.0'},info=>{
     console.log('Ship It API listening on http://0.0.0.0:'+info.port);

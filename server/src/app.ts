@@ -12,6 +12,7 @@ import { runtimeRoutes } from './routes/runtime.js';
 import { keysRoutes } from './routes/keys.js';
 import { billingRoutes } from './routes/billing.js';
 import { mcpRoutes } from './routes/mcp.js';
+import { byocRoutes } from './routes/byoc.js';
 
 export interface AppDependencies { config:Config; db:Store; runtime:RuntimeManager; }
 export function createApp(deps:AppDependencies):Hono<AppEnv>{
@@ -29,10 +30,10 @@ export function createApp(deps:AppDependencies):Hono<AppEnv>{
     supabaseAnonKey:deps.config.supabaseAnonKey??null,
     development:deps.config.nodeEnv!=='production'
   }));
-  app.get('/api/plans',c=>c.json({plans:[
-    {id:'free',name:'Free',buildMinutes:deps.config.buildMinutes.free,projects:1,runtimeCpu:1,runtimeMemoryGb:1,price:0},
-    {id:'pro',name:'Pro',buildMinutes:deps.config.buildMinutes.pro,projects:10,runtimeCpu:2,runtimeMemoryGb:4,price:null},
-    {id:'studio',name:'Studio',buildMinutes:deps.config.buildMinutes.studio,projects:50,runtimeCpu:4,runtimeMemoryGb:8,price:null}
+  app.get('/api/plans',c=>c.json({model:'BYOC',plans:[
+    {id:'free',name:'Free',projects:3,connections:1,price:0},
+    {id:'pro',name:'Pro',projects:25,connections:5,price:null},
+    {id:'studio',name:'Studio',projects:100,connections:25,price:null}
   ]}));
   app.get('/api/usage',async c=>{
     const user=c.get('user');if(!user)return c.json({error:'Sign in required.'},401);
@@ -42,16 +43,10 @@ export function createApp(deps:AppDependencies):Hono<AppEnv>{
   app.route('/api/projects',projectsRoutes);
   app.route('/api/projects',runtimeRoutes);
   app.route('/api/keys',keysRoutes);
+  app.route('/api/byoc',byocRoutes);
   app.route('/api/billing',billingRoutes);
   app.route('/mcp',mcpRoutes);
 
-  const forward=async(c:import('hono').Context<AppEnv>)=>{
-    const token=c.req.param('token');
-    if(!token)return new Response('Not found',{status:404});
-    return deps.runtime.proxyRequest(token,c.req.raw);
-  };
-  app.all('/app/:token',forward);
-  app.all('/app/:token/*',forward);
 
   if(deps.config.nodeEnv==='production'){
     app.use('/assets/*',serveStatic({root:'./client/dist'}));

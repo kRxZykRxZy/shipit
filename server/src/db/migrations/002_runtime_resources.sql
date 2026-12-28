@@ -1,3 +1,1 @@
--- Persist the actual CPU/RAM assigned to each running sandbox.
-alter table public.runtime_apps add column if not exists runtime_cpu double precision not null default 1;
-alter table public.runtime_apps add column if not exists runtime_memory_gb double precision not null default 1;
+-- Historical migration retained for ordered upgrades. Daytona runtime CPU/RAM columns are removed by 004_remove_managed_compute.sql.

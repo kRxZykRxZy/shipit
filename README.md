@@ -1,88 +1,97 @@
 # Ship It
 
-Ship It hosts customer applications in disposable Daytona sandboxes. Source files and account metadata live in the Ship It control plane; execution sandboxes are deleted when stopped or after five minutes without incoming app traffic.
+Ship It is an MCP-first deployment control plane. It does not host applications, rent compute, create cloud instances or charge for CPU/RAM/build minutes. Customers bring infrastructure they own and pay AWS, Google Cloud or their server provider directly.
 
-## Features
+## BYOC targets
 
-- React dashboard for projects, source editing, runtime actions, logs and usage.
-- Up to 100 globally active Daytona app sandboxes (configurable below 100).
-- Independent sandbox per running application; compute is tiered: Free 1 vCPU/1 GiB, Pro 2 vCPU/4 GiB, Studio 4 vCPU/8 GiB.
-- Five-minute inactivity shutdown, with app traffic passed through the Ship It proxy.
-- Separate ephemeral build worker configured for 4 vCPU, 8 GiB RAM and 10 GiB disk.
-- Monthly build-minute quotas: Free 60, Pro 300, Studio 900 (environment-configurable).
-- Whop checkout configurations, cancellation and signed membership webhooks.
-- MCP JSON-RPC/Streamable HTTP endpoint with per-user API keys and project/runtime tools.
-- SQLite for local development; Supabase PostgreSQL for production.
-- Supabase Auth magic-link sign-in in production; local development identity without a login provider.
+- AWS EC2 Linux instances (connect over SSH).
+- Google Cloud Compute Engine Linux VMs (connect over SSH).
+- Any public Linux server with SSH access.
+- One or more saved infrastructure connections per account.
+
+Ship It connects to an existing VM. It does not currently create or resize AWS/GCP resources through their cloud APIs. Create the VM in your cloud account, allow SSH from the Ship It control-plane egress IP, install Node.js/npm, open the application port in your firewall, and connect it using an SSH key.
+
+## What Ship It does
+
+- MCP server for AI coding agents.
+- Project/source management and deployment orchestration.
+- Encrypted SSH private-key storage.
+- SHA256 host-key pinning.
+- Remote dependency installation, build execution, process launch and log retrieval.
+- AWS, Google Cloud and generic SSH connection profiles.
+- Whop subscriptions for Ship It's control-plane features; cloud compute is billed directly by the customer's cloud provider.
+- SQLite for local development and Supabase PostgreSQL for production.
 
 ## Local development
 
 Requirements: Node.js 22.5 or newer.
 
-~~~sh
+```sh
 cp .env.example .env
 npm install
 npm run dev
-~~~
+```
 
-Open http://localhost:5173. Local mode uses SQLite at ./data/shipit.db and a development identity. Daytona actions require DAYTONA_API_KEY; without it the UI and database work, but starting/building an app returns a clear runtime configuration error.
-
-To test checkout while developing, use Whop Sandbox credentials. When WHOP_API_BASE is blank or unset, local mode selects https://sandbox-api.whop.com/api/v1. Never put a Live API key in a development environment.
+Open http://localhost:5173. Development mode uses SQLite and a local development identity.
 
 ## Production setup
 
-1. Create a Supabase project and enable Email OTP/magic links in Supabase Auth.
-2. Apply server/src/db/migrations/001_initial.sql and then server/src/db/migrations/002_runtime_resources.sql to the project's PostgreSQL database.
-3. Set NODE_ENV=production, DATABASE_DRIVER=supabase, SUPABASE_URL, SUPABASE_ANON_KEY and the server-only SUPABASE_DB_URL connection string. Use the database connection string from Supabase Settings → Database. Do not expose it to browser code.
-4. Set APP_URL to your public HTTPS origin and generate APP_ENCRYPTION_KEY with:
+1. Create a Supabase project and enable Email OTP/magic links.
+2. Apply migrations in order: `001_initial.sql`, `002_runtime_resources.sql` (legacy no-op), `003_byoc_connections.sql`, and `004_remove_managed_compute.sql`. Migration 002 is retained for upgrades from the former Daytona schema; new runtime CPU/RAM fields are unused.
+3. Set `NODE_ENV=production`, `DATABASE_DRIVER=supabase`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and server-only `SUPABASE_DB_URL`.
+4. Set `APP_URL` to the public HTTPS origin and generate a 32-byte base64 encryption key:
 
-~~~sh
+```sh
 node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
-~~~
+```
 
-5. Set DAYTONA_API_KEY. Set DAYTONA_TARGET only when your Daytona account requires a specific target. Configure the active-runtime limit and resource sizes with DAYTONA_* variables.
-6. Configure Whop Live credentials: WHOP_API_KEY, WHOP_ACCOUNT_ID, WHOP_VARIANT_ID_PRO, WHOP_VARIANT_ID_STUDIO and WHOP_WEBHOOK_SECRET. The API key needs checkout_configuration:create and member:manage permissions. The secret must be the exact ws_... value shown by Whop. Production defaults to https://api.whop.com/api/v1.
-7. Create a Whop webhook pointed at https://YOUR_DOMAIN/api/billing/webhook and subscribe to membership.updated (it also covers activation and deactivation). Enable member:basic:read, member:email:read and webhook_receive:memberships on the webhook. A paid plan is granted only after the signed webhook is verified and membership metadata maps back to a Ship It account.
-8. Install, build and start:
+5. Configure Whop Live credentials and variants if subscriptions are enabled.
+6. Install, build and start:
 
-~~~sh
+```sh
 npm install
 npm run build
 npm start
-~~~
+```
 
-The Node process serves the API and built React dashboard from the same origin. Use a reverse proxy with HTTPS in production. Never log query strings on /mcp because query-string API keys are accepted for MCP client compatibility.
+## Connecting customer infrastructure
 
-## Runtime and idle behaviour
+In Settings → Infrastructure connections, add:
 
-Every running project gets one Daytona sandbox. Its public app route is https://YOUR_DOMAIN/app/<opaque-token>. The opaque token is random and only its hash is used for database lookup. The Daytona preview URL and access token are never returned to the browser.
+- Provider: AWS EC2, Google Cloud VM or Custom SSH.
+- Public IP/hostname, SSH port and Linux username.
+- PEM private key.
+- SHA256 host-key fingerprint.
+- Deployment directory, application port and optional public URL.
 
-Incoming app requests go through the Ship It reverse proxy. A background reaper runs every 30 seconds and stops/deletes apps after DAYTONA_IDLE_MINUTES (default five minutes). Project source remains in Ship It storage; a later start recreates the sandbox and restores the files.
+The connection is verified before it is saved. Private keys are encrypted with `APP_ENCRYPTION_KEY` and never returned by the API.
 
-At most 100 app sandboxes are active at once by default. The build worker is separate and permits one build at a time. Builds are metered by elapsed execution seconds and counted against each user's monthly allowance. Runtime and build sandboxes are deleted after use.
+Get the host fingerprint from a trusted channel on the VM, for example:
+
+```sh
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256
+```
+
+Do not blindly trust a fingerprint received over an untrusted network. Use a dedicated deployment user and a restricted SSH key. Do not connect as root. The deployment user needs permission to write to the configured directory, run Node/npm, and manage its own application process.
+
+The VM must be reachable from the Ship It server over SSH. Its application port must be reachable by intended visitors. Configure TLS and a reverse proxy such as Caddy or Nginx on your VM for production traffic; Ship It does not proxy or host deployed application traffic.
 
 ## MCP
 
-Endpoint: POST https://YOUR_DOMAIN/mcp?apiKey=shipit_...
+Endpoint: `POST https://YOUR_DOMAIN/mcp?apiKey=shipit_...`
 
-Preferred authentication is Authorization: Bearer shipit_.... Query parameter authentication is also supported for MCP clients that cannot set custom headers. Create and revoke keys in Settings → MCP API keys. The raw key is returned once; only SHA-256 hashes are stored.
+Tools include `create_project`, `list_projects`, `get_project_files`, `update_files`, `list_connections`, `deploy_project`, `start_app`, `stop_app`, `app_status`, `app_logs`, `build_app`, `build_status`, and `get_usage`.
 
-Tools: create_project, list_projects, get_project_files, update_files, start_app, stop_app, app_status, app_logs, build_app, build_status, get_usage.
+For deterministic multi-server deployments, call `deploy_project` with both `projectId` and `connectionId`. The dashboard's Run action uses the first saved connection.
 
-The server implements stateless JSON-RPC over HTTP. Each API key is limited to 120 requests/minute per server process.
+## Billing model
 
-## Configuration
+Ship It charges for its SaaS control plane, project management, MCP access and deployment orchestration. It does not include compute credits, compute hours, sandbox quotas, build-minute allowances or managed runtime capacity. Customers pay their AWS, Google Cloud or server provider directly.
 
-All variables are documented in .env.example.
+## Important limitations of this BYOC release
 
-| Variable | Default | Meaning |
-|---|---:|---|
-| DAYTONA_MAX_ACTIVE_APPS | 100 | Maximum concurrent running app sandboxes (hard maximum 100) |
-| DAYTONA_IDLE_MINUTES | 5 | Minutes since last proxy request before app stops |
-| DAYTONA_BUILD_CPU | 4 | CPU requested by the build sandbox |
-| DAYTONA_BUILD_MEMORY_GB | 8 | RAM requested by the build sandbox |
-| WHOP_FREE_BUILD_MINUTES | 60 | Free monthly build allowance |
-| WHOP_PRO_BUILD_MINUTES | 300 | Pro monthly build allowance |
-| WHOP_STUDIO_BUILD_MINUTES | 900 | Studio monthly build allowance |
-
-npm run check performs type checking, server tests and the production build.
+- AWS and Google Cloud connections target existing Linux VMs over SSH; cloud API provisioning, IAM role federation, AWS Systems Manager and Google OS Login integrations are not implemented.
+- Deployments currently use Node.js/npm and a persistent process on the target VM.
+- Add a reverse proxy/domain/TLS on the target server for production traffic.
+- Ship It sends project source to the connected server. Exclude secrets from source files; runtime environment-variable and secret management is a separate feature.
+- The first dashboard deployment uses the first saved connection; MCP clients can select a connection explicitly.

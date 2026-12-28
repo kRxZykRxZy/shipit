@@ -4,7 +4,8 @@ import type { AppEnv } from '../auth.js';
 export const runtimeRoutes=new Hono<AppEnv>();
 runtimeRoutes.post('/:id/start',async c=>{
   const user=c.get('user');if(!user)return c.json({error:'Sign in required.'},401);
-  try{return c.json(await c.get('runtime').startApp(user.id,c.req.param('id')));}
+  const body=await c.req.json().catch(()=>({})) as {connectionId?:string};
+  try{return c.json(await c.get('runtime').startApp(user.id,c.req.param('id'),body.connectionId));}
   catch(e){
     const message=e instanceof Error?e.message:'Runtime start failed.';
     const status=/slot|in use|busy/i.test(message)?429:/not found/i.test(message)?404:503;
@@ -28,7 +29,8 @@ runtimeRoutes.get('/:id/logs',async c=>{
 });
 runtimeRoutes.post('/:id/build',async c=>{
   const user=c.get('user');if(!user)return c.json({error:'Sign in required.'},401);
-  try{return c.json({job:await c.get('runtime').buildApp(user.id,c.req.param('id'))},202);}
+  const body=await c.req.json().catch(()=>({})) as {connectionId?:string};
+  try{return c.json({job:await c.get('runtime').buildApp(user.id,c.req.param('id'),body.connectionId)},202);}
   catch(e){
     const message=e instanceof Error?e.message:'Build failed.';
     const status=/minute|limit/i.test(message)?403:/busy/i.test(message)?429:/not found/i.test(message)?404:502;
