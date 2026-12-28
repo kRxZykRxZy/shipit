@@ -1,0 +1,12 @@
+node_modules/
+dist/
+client/dist/
+.env
+.env.*
+!.env.example
+data/
+*.db
+*.db-shm
+*.db-wal
+.DS_Store
+coverage/
