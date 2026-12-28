@@ -29,8 +29,6 @@ export class RuntimeManager {
   async close():Promise<void>{}
   private result(app:RuntimeApp){return {status:app.status,url:app.publicUrl,projectId:app.projectId,port:app.status==='running'?app.port:null,provider:'byoc'};}
   async createProject(userId:string,name:string,description:string|null):Promise<Project>{
-    const plan=await this.db.getPlan(userId),limits={free:3,pro:25,studio:100};
-    if(await this.db.countProjects(userId)>=limits[plan])throw new Error('Project limit reached for your '+plan+' plan.');
     const project=await this.db.createProject(userId,name.trim().slice(0,80),description);
     await this.db.saveFiles(project.id,starterFiles(project.name));return project;
   }
