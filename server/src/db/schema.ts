@@ -42,4 +42,6 @@ CREATE TABLE IF NOT EXISTS webhook_events (
   provider TEXT NOT NULL, event_id TEXT NOT NULL, event_type TEXT NOT NULL,
   created_at TEXT NOT NULL, PRIMARY KEY(provider,event_id)
 );
+CREATE TABLE IF NOT EXISTS byoc_connections (id TEXT PRIMARY KEY,user_id TEXT NOT NULL,name TEXT NOT NULL,provider TEXT NOT NULL,host TEXT NOT NULL,ssh_port INTEGER NOT NULL,username TEXT NOT NULL,private_key_encrypted TEXT NOT NULL,host_fingerprint TEXT NOT NULL,base_path TEXT NOT NULL,app_port INTEGER NOT NULL,public_url TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS byoc_connections_user_idx ON byoc_connections(user_id);
 `;
