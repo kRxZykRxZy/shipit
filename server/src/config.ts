@@ -21,8 +21,6 @@ const schema = z.object({
   DAYTONA_MAX_ACTIVE_APPS: z.coerce.number().int().min(1).max(100).default(100),
   DAYTONA_IDLE_MINUTES: z.coerce.number().int().min(1).max(60).default(5),
   DAYTONA_APP_PORT: z.coerce.number().int().min(1024).max(65535).default(3000),
-  DAYTONA_RUNTIME_CPU: z.coerce.number().min(1).max(4).default(1),
-  DAYTONA_RUNTIME_MEMORY_GB: z.coerce.number().min(1).max(8).default(1),
   DAYTONA_RUNTIME_DISK_GB: z.coerce.number().min(1).max(10).default(3),
   DAYTONA_BUILD_CPU: z.coerce.number().min(1).max(4).default(4),
   DAYTONA_BUILD_MEMORY_GB: z.coerce.number().min(1).max(8).default(8),
@@ -57,8 +55,6 @@ export interface Config {
   daytonaMaxActiveApps: number;
   daytonaIdleMinutes: number;
   daytonaAppPort: number;
-  daytonaRuntimeCpu: number;
-  daytonaRuntimeMemoryGb: number;
   daytonaRuntimeDiskGb: number;
   daytonaBuildCpu: number;
   daytonaBuildMemoryGb: number;
@@ -118,8 +114,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     daytonaImage:e.DAYTONA_IMAGE,
     ...(e.DAYTONA_TARGET?{daytonaTarget:e.DAYTONA_TARGET}:{}),
     daytonaMaxActiveApps:e.DAYTONA_MAX_ACTIVE_APPS,daytonaIdleMinutes:e.DAYTONA_IDLE_MINUTES,
-    daytonaAppPort:e.DAYTONA_APP_PORT,daytonaRuntimeCpu:e.DAYTONA_RUNTIME_CPU,
-    daytonaRuntimeMemoryGb:e.DAYTONA_RUNTIME_MEMORY_GB,daytonaRuntimeDiskGb:e.DAYTONA_RUNTIME_DISK_GB,
+    daytonaAppPort:e.DAYTONA_APP_PORT,daytonaRuntimeDiskGb:e.DAYTONA_RUNTIME_DISK_GB,
     daytonaBuildCpu:e.DAYTONA_BUILD_CPU,daytonaBuildMemoryGb:e.DAYTONA_BUILD_MEMORY_GB,daytonaBuildDiskGb:e.DAYTONA_BUILD_DISK_GB,
     ...(e.WHOP_API_KEY?{whopApiKey:e.WHOP_API_KEY}:{}),
     ...(e.WHOP_ACCOUNT_ID?{whopAccountId:e.WHOP_ACCOUNT_ID}:{}),

@@ -32,7 +32,7 @@ To test checkout while developing, use Whop Sandbox credentials. When WHOP_API_B
 ## Production setup
 
 1. Create a Supabase project and enable Email OTP/magic links in Supabase Auth.
-2. Apply server/src/db/migrations/001_initial.sql to the project's PostgreSQL database.
+2. Apply server/src/db/migrations/001_initial.sql and then server/src/db/migrations/002_runtime_resources.sql to the project's PostgreSQL database.
 3. Set NODE_ENV=production, DATABASE_DRIVER=supabase, SUPABASE_URL, SUPABASE_ANON_KEY and the server-only SUPABASE_DB_URL connection string. Use the database connection string from Supabase Settings → Database. Do not expose it to browser code.
 4. Set APP_URL to your public HTTPS origin and generate APP_ENCRYPTION_KEY with:
 
