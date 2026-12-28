@@ -88,7 +88,7 @@ export default function App(){
   const loadUsage=useCallback(async()=>{
     const data=await api<Usage>('/api/usage');setUsage(data);
   },[]);
-  const loadConnections=useCallback(async()=>{const data=await api<{connections:Connection[]}>('/api/byoc/connections');setConnections(data.connections);setSelectedConnectionId(current=>current||data.connections[0]?.id||'');},[]);
+  const loadConnections=useCallback(async()=>{const data=await api<{connections:Connection[]}>('/api/byoc/connections');setConnections(data.connections);setSelectedConnectionId(current=>data.connections.some(item=>item.id===current)?current:(data.connections[0]?.id??''));},[]);
   const refreshData=useCallback(async()=>{
     setError(null);
     try{await Promise.all([loadProjects(),loadUsage(),loadConnections()]);}
