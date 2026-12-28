@@ -18,7 +18,6 @@ interface BuildJob {id:string;status:string;logs:string;exitCode:number|null;bil
 interface RuntimeResult {status:string;url:string|null;projectId:string;port:number|null;cpu:number;memoryGb:number;}
 interface PublicConfig {development:boolean;appName:string;}
 
-const money=(value:number)=>value===0?'Free':'$'+value.toFixed(0)+'/mo';
 const planNames:Record<string,string>={free:'Free',pro:'Pro',studio:'Studio'};
 const fmtDate=(value:string)=>new Date(value).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
 
