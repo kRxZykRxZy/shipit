@@ -12,6 +12,7 @@ import { runtimeRoutes } from './routes/runtime.js';
 import { keysRoutes } from './routes/keys.js';
 import { billingRoutes } from './routes/billing.js';
 import { mcpRoutes } from './routes/mcp.js';
+import { byocRoutes } from './routes/byoc.js';
 
 export interface AppDependencies { config:Config; db:Store; runtime:RuntimeManager; }
 export function createApp(deps:AppDependencies):Hono<AppEnv>{
@@ -42,6 +43,7 @@ export function createApp(deps:AppDependencies):Hono<AppEnv>{
   app.route('/api/projects',projectsRoutes);
   app.route('/api/projects',runtimeRoutes);
   app.route('/api/keys',keysRoutes);
+  app.route('/api/byoc',byocRoutes);
   app.route('/api/billing',billingRoutes);
   app.route('/mcp',mcpRoutes);
 
