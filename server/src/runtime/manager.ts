@@ -156,6 +156,15 @@ export class RuntimeManager {
       if(started.exitCode!==0)throw new Error('Could not start app process: '+started.result.slice(-1200));
       row.processId=started.result.trim().split(/\s+/).pop()??null;
       const preview=await this.daytona.getPreview(sandbox.id,this.config.daytonaAppPort);
+      let reachable=false;
+      for(let attempt=0;attempt<20;attempt++){
+        try{
+          const health=await fetch(preview.url,{headers:{'x-daytona-preview-token':preview.token},signal:AbortSignal.timeout(2500)});
+          if(health.status<600){reachable=true;break;}
+        }catch{/* app process may still be booting */}
+        await new Promise(resolve=>setTimeout(resolve,1000));
+      }
+      if(!reachable)throw new Error('The app process did not respond on port '+this.config.daytonaAppPort+' within 20 seconds. Check that the start script listens on 0.0.0.0 and respects PORT.');
       row.previewUrl=preview.url;row.previewTokenEncrypted=encrypt(this.config.encryptionKey,preview.token);
       row.status='running';row.lastRequestAt=now();row.updatedAt=row.lastRequestAt;
       await this.db.saveRuntime(row);
@@ -259,10 +268,10 @@ export class RuntimeManager {
     this.buildRunning=true;
     const started=now();
     const job:BuildJob={id:randomUUID(),userId,projectId,status:'running',logs:'Build started.',exitCode:null,billedSeconds:0,startedAt:started,finishedAt:null,createdAt:started,updatedAt:started};
-    await this.db.createBuildJob(job);
     let sandboxId:string|null=null;let exitCode=1;let logs='';
     const startedMs=Date.now();
     try{
+      await this.db.createBuildJob(job);
       const files=await this.db.listFiles(projectId);
       const sandbox=await this.daytona.createSandbox('shipit-build-'+job.id.slice(0,8),{
         cpu:this.config.daytonaBuildCpu,memory:this.config.daytonaBuildMemoryGb,disk:this.config.daytonaBuildDiskGb

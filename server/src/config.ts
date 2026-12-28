@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
 const schema = z.object({
@@ -96,7 +96,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     encryptionKey=Buffer.from(e.APP_ENCRYPTION_KEY,'base64');
     if(encryptionKey.length!==32)throw new ConfigError('APP_ENCRYPTION_KEY must be base64-encoded 32 random bytes.');
   } else if(e.NODE_ENV!=='production') {
-    encryptionKey=randomBytes(32);
+    encryptionKey=createHash('sha256').update('shipit-local-development-key-do-not-use-in-production').digest();
   } else throw new ConfigError('APP_ENCRYPTION_KEY is required in production.');
   return {
     nodeEnv:e.NODE_ENV,port:e.PORT,appUrl:e.APP_URL,encryptionKey,

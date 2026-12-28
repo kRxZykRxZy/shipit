@@ -1,4 +1,4 @@
-import { createHmac,timingSafeEqual } from 'node:crypto';
+import { createHmac,timingSafeEqual,randomUUID } from 'node:crypto';
 import type { Config } from '../config.js';
 import { Store,type PlanId,type Subscription } from '../db/store.js';
 
@@ -32,11 +32,11 @@ export class WhopClient {
     if(!variantId||!this.config.whopAccountId)throw new Error('Whop account or plan variant is not configured.');
     const result=await this.request<{purchase_url?:string}>('/checkout_configurations',{
       method:'POST',
-      headers:{'Idempotency-Key':'shipit-'+userId+'-'+planId+'-'+crypto.randomUUID()},
+      headers:{'Idempotency-Key':'shipit-'+userId+'-'+planId+'-'+randomUUID()},
       body:JSON.stringify({
         account_id:this.config.whopAccountId,
         variant_id:variantId,
-        metadata:{shipit_user_id:userId,shipit_plan_id:planId},
+        metadata:{user_id:userId,plan_id:planId,shipit_user_id:userId,shipit_plan_id:planId},
         redirect_url:this.config.appUrl.replace(/\/+$/,'')+'/?billing=complete'
       })
     });
@@ -50,7 +50,7 @@ export class WhopClient {
   async cancel(membershipId:string,cancelAtPeriodEnd=true):Promise<void>{
     await this.request('/memberships/'+encodeURIComponent(membershipId),{
       method:'PATCH',
-      headers:{'Idempotency-Key':'shipit-cancel-'+membershipId+'-'+crypto.randomUUID()},
+      headers:{'Idempotency-Key':'shipit-cancel-'+membershipId+'-'+randomUUID()},
       body:JSON.stringify({cancel_at_period_end:cancelAtPeriodEnd})
     });
   }
@@ -86,10 +86,10 @@ export async function applyWhopEvent(store:Store,event:WhopEvent,config:Config):
   const data=event.data??{};
   if(type==='membership.updated'||type==='membership.activated'){
     const metadata=(data.metadata&&typeof data.metadata==='object'?data.metadata:{}) as Record<string,unknown>;
-    const userId=typeof metadata.shipit_user_id==='string'?metadata.shipit_user_id:null;
+    const userId=typeof metadata.shipit_user_id==='string'?metadata.shipit_user_id:typeof metadata.user_id==='string'?metadata.user_id:null;
     const membershipId=typeof data.id==='string'?data.id:null;
     const variantId=typeof data.variant_id==='string'?data.variant_id:'';
-    const requestedPlan=metadata.shipit_plan_id;
+    const requestedPlan=metadata.shipit_plan_id??metadata.plan_id;
     const planId:PlanId=requestedPlan==='pro'||requestedPlan==='studio'
       ?requestedPlan
       :variantId&&variantId===config.whopVariantPro?'pro'
