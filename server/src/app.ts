@@ -32,8 +32,8 @@ export function createApp(deps:AppDependencies):Hono<AppEnv>{
   }));
   app.get('/api/plans',c=>c.json({model:'BYOC + AI Deployment Engineer',currency:'USD',billingInterval:'month',plans:[
     {id:'free',name:'Free',price:0,projects:'Unlimited',connections:'1',features:['MCP deployment tools','Deploy to your own SSH server','Build and runtime logs','Basic deployment history']},
-    {id:'pro',name:'Pro',price:19,projects:'Unlimited',connections:'Unlimited',features:['Everything in Free','AI deployment failure diagnosis','Server health and resource monitoring','Deployment history and rollback-ready releases','Environment variable management','Custom domains and TLS automation','Email/webhook alerts']},
-    {id:'studio',name:'Teams',price:49,projects:'Unlimited',connections:'Unlimited',features:['Everything in Pro','Team workspaces and role-based access','Deployment approvals and audit trail','Client workspaces','Preview environments','Backups and scheduled maintenance','Blue/green deployment workflows']}
+    {id:'pro',name:'Pro',price:19,projects:'Unlimited',connections:'Unlimited',features:['Everything in Free','AI deployment failure diagnosis','Server health and resource monitoring','Deployment history and rollback-ready releases','Custom domains and TLS automation']},
+    {id:'studio',name:'Teams',price:49,projects:'Unlimited',connections:'Unlimited',features:['Everything in Pro','Team collaboration features (coming soon)'],available:false}
   ]}));
   app.get('/api/usage',async c=>{
     const user=c.get('user');if(!user)return c.json({error:'Sign in required.'},401);
