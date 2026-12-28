@@ -282,6 +282,25 @@ export default function App(){
         {page==='builder'&&!selectedProject&&<EmptyState onCreate={()=>setPage('projects')}/>}
         {page==='settings'&&<section>
           <div className="page-heading"><div><p className="eyebrow">ACCOUNT</p><h1>Settings</h1><p className="muted">Subscriptions, cloud connections and programmatic access.</p></div></div>
+                    <div className="panel-card" style={{marginBottom:14}}>
+            <div className="card-head"><div><p className="eyebrow">BRING YOUR OWN CLOUD</p><h2>Infrastructure connections</h2></div><Globe size={20}/></div>
+            <p className="muted">Connect an existing Linux VM in AWS, Google Cloud or any SSH-accessible server. Create and pay for the VM in your cloud account; Ship It only deploys to it.</p>
+            <form onSubmit={createConnection} style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:9,marginTop:14}}>
+              <input required placeholder="Connection name" value={connectionForm.name} onChange={e=>setConnectionForm(v=>({...v,name:e.target.value}))}/>
+              <select value={connectionForm.provider} onChange={e=>setConnectionForm(v=>({...v,provider:e.target.value as 'aws'|'gcp'|'ssh'}))}><option value="aws">AWS EC2</option><option value="gcp">Google Cloud VM</option><option value="ssh">Custom SSH server</option></select>
+              <input required placeholder="Public IP or hostname" value={connectionForm.host} onChange={e=>setConnectionForm(v=>({...v,host:e.target.value}))}/>
+              <input required placeholder="SSH username" value={connectionForm.username} onChange={e=>setConnectionForm(v=>({...v,username:e.target.value}))}/>
+              <input required type="number" placeholder="SSH port" value={connectionForm.sshPort} onChange={e=>setConnectionForm(v=>({...v,sshPort:e.target.value}))}/>
+              <input required type="number" placeholder="Application port" value={connectionForm.appPort} onChange={e=>setConnectionForm(v=>({...v,appPort:e.target.value}))}/>
+              <input placeholder="Deployment path" value={connectionForm.basePath} onChange={e=>setConnectionForm(v=>({...v,basePath:e.target.value}))}/>
+              <input placeholder="Public app URL (optional)" value={connectionForm.publicUrl} onChange={e=>setConnectionForm(v=>({...v,publicUrl:e.target.value}))}/>
+              <textarea required placeholder="SSH private key (PEM)" value={connectionForm.privateKey} onChange={e=>setConnectionForm(v=>({...v,privateKey:e.target.value}))} style={{gridColumn:'1 / -1',minHeight:110}}/>
+              <input required placeholder="Host key fingerprint (SHA256:...)" value={connectionForm.hostFingerprint} onChange={e=>setConnectionForm(v=>({...v,hostFingerprint:e.target.value}))} style={{gridColumn:'1 / -1'}}/>
+              <button className="primary" disabled={connectionBusy} style={{gridColumn:'1 / -1'}}>{connectionBusy?'Verifying SSH…':'Verify and connect server'}</button>
+            </form>
+            <div className="key-list">{connections.map(x=><div className="key-row" key={x.id}><div><strong>{x.name} · {x.provider.toUpperCase()}</strong><small>{x.username}@{x.host}:{x.sshPort} · application port {x.appPort}</small></div><button className="danger-link" onClick={()=>void deleteConnection(x.id)}>Remove</button></div>)}{connections.length===0&&<p className="muted small">No cloud servers connected yet.</p>}</div>
+            <p className="muted small">Use a dedicated deployment user, a pinned SHA256 SSH host fingerprint, and a firewall rule that permits SSH from your Ship It server. Configure TLS/reverse proxy on your VM.</p>
+          </div>
           <div className="settings-grid">
             <div className="settings-main">
               <div className="panel-card"><div className="card-head"><div><p className="eyebrow">SUBSCRIPTION</p><h2>{planNames[usage?.plan??'free']} plan</h2></div><span className="status-pill">Active</span></div><div className="usage-large"><strong>{usage?.projects??projects.length}</strong><span> projects · {usage?.connections??connections.length} cloud connections</span></div><p className="muted small">Ship It does not provide, rent or meter compute. Your cloud provider bills your account directly.</p><div className="plan-actions"><button className="primary" disabled={billingBusy} onClick={()=>void checkout('pro')}>Upgrade to Pro</button><button className="secondary" disabled={billingBusy} onClick={()=>void checkout('studio')}>Upgrade to Studio</button></div><button className="text-button cancel-plan" onClick={()=>void cancelPlan()}>Cancel subscription at period end</button></div>
