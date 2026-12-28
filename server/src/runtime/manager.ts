@@ -106,6 +106,24 @@ export class RuntimeManager {
     if(!latest)throw new Error('No deployment attempts exist for this project yet.');
     return {jobId:latest.id,status:latest.status,diagnosis:diagnoseDeploymentFailure(latest.logs),logs:latest.logs};
   }
+  async prepareServer(userId:string,connectionId:string){
+    const connection=await this.db.getByocConnection(userId,connectionId);if(!connection)throw new Error('Infrastructure connection not found.');
+    const command='if command -v apt-get >/dev/null 2>&1; then sudo apt-get update && sudo apt-get install -y nodejs npm caddy curl; elif command -v dnf >/dev/null 2>&1; then sudo dnf install -y nodejs npm caddy curl; else echo "Unsupported Linux package manager; install Node.js, npm, Caddy and curl manually."; exit 2; fi';
+    const result=await runRemote(this.config,connection,command);
+    if(result.code!==0)throw new Error('Server preparation failed. Ensure the deployment user has permission to run the package manager with sudo. '+result.output.slice(-3000));
+    return {ok:true,connectionId,installed:['nodejs','npm','caddy','curl'],output:result.output};
+  }
+  async configureDomain(userId:string,connectionId:string,domain:string,port:number){
+    const connection=await this.db.getByocConnection(userId,connectionId);if(!connection)throw new Error('Infrastructure connection not found.');
+    const normalized=domain.toLowerCase().replace(/\\.$/,'');
+    if(normalized.length>253||!normalized.includes('.')||!normalized.split('.').every(label=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)))throw new Error('Provide a valid public DNS hostname.');
+    if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Application port must be between 1024 and 65535.');
+    const block=normalized+' {\\n  reverse_proxy 127.0.0.1:'+port+'\\n}';
+    const command='if ! command -v caddy >/dev/null 2>&1; then echo "Caddy is not installed; run prepare_server first."; exit 2; fi; if sudo grep -Fq '+shellQuote(normalized+' {')+' /etc/caddy/Caddyfile; then echo "A Caddy site for this hostname already exists."; exit 3; fi; printf %s '+shellQuote(block+'\\n')+' | sudo tee -a /etc/caddy/Caddyfile >/dev/null && sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy';
+    const result=await runRemote(this.config,connection,command);
+    if(result.code!==0)throw new Error('Domain setup failed. Confirm DNS points to this server, ports 80/443 are open, Caddy is installed, and the SSH user has sudo access. '+result.output.slice(-3000));
+    return {ok:true,domain:normalized,httpsUrl:'https://'+normalized,port,notes:'Caddy will obtain and renew TLS certificates automatically once public DNS resolves to this server and inbound ports 80/443 are reachable.'};
+  }
   async inspectServer(userId:string,connectionId:string){
     const connection=await this.db.getByocConnection(userId,connectionId);if(!connection)throw new Error('Infrastructure connection not found.');
     const command="printf 'SHIPIT_METRICS\\n'; uptime; printf '\\\\nMEMORY\\n'; free -m; printf '\\\\nDISK\\n'; df -h /; printf '\\\\nNODE\\n'; node --version 2>/dev/null || true; printf '\\\\nDOCKER\\n'; docker --version 2>/dev/null || true";
