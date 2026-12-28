@@ -28,7 +28,7 @@ export function loadConfig(env:NodeJS.ProcessEnv=process.env):Config{
  if(e.NODE_ENV!=='production'&&whopHost==='api.whop.com')throw new ConfigError('Use Whop Sandbox outside production.');
  if(e.NODE_ENV==='production'){
   const missing:string[]=[];
-  for(const [key,value] of Object.entries({APP_URL:env.APP_URL,SUPABASE_URL:e.SUPABASE_URL,SUPABASE_ANON_KEY:e.SUPABASE_ANON_KEY,SUPABASE_DB_URL:e.SUPABASE_DB_URL,WHOP_API_KEY:e.WHOP_API_KEY,WHOP_ACCOUNT_ID:e.WHOP_ACCOUNT_ID,WHOP_WEBHOOK_SECRET:e.WHOP_WEBHOOK_SECRET,WHOP_VARIANT_ID_PRO:e.WHOP_VARIANT_ID_PRO,WHOP_VARIANT_ID_STUDIO:e.WHOP_VARIANT_ID_STUDIO,APP_ENCRYPTION_KEY:e.APP_ENCRYPTION_KEY}))if(!value)missing.push(key);
+  for(const [key,value] of Object.entries({APP_URL:env.APP_URL,SUPABASE_URL:e.SUPABASE_URL,SUPABASE_ANON_KEY:e.SUPABASE_ANON_KEY,SUPABASE_DB_URL:e.SUPABASE_DB_URL,WHOP_API_KEY:e.WHOP_API_KEY,WHOP_ACCOUNT_ID:e.WHOP_ACCOUNT_ID,WHOP_WEBHOOK_SECRET:e.WHOP_WEBHOOK_SECRET,WHOP_VARIANT_ID_PRO:e.WHOP_VARIANT_ID_PRO,APP_ENCRYPTION_KEY:e.APP_ENCRYPTION_KEY}))if(!value)missing.push(key);
   if(e.DATABASE_DRIVER!=='supabase')missing.push('DATABASE_DRIVER must be supabase in production');
   if(new URL(e.APP_URL).protocol!=='https:')missing.push('APP_URL must use HTTPS in production');
   if(whopHost!=='api.whop.com')missing.push('WHOP_API_BASE must use the Whop Live API in production');
