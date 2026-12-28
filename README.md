@@ -24,6 +24,8 @@ Configure the Whop variants used by the server as **$19/month (Pro)** and **$49/
 - MCP rollback tool restores the latest pre-deployment archive and checks the app endpoint.
 - `diagnose_deployment` recognises common dependency, memory, port, permissions, network and compiler failures and returns actionable remediation steps. This is deterministic log analysis, not a hosted LLM.
 - `inspect_server` checks load, memory, disk, Node.js and Docker availability over SSH.
+- `prepare_server` installs Node.js, npm, Caddy and curl on supported Linux distributions when the deployment user has sudo access.
+- `configure_domain` adds a Caddy reverse proxy site and enables automatic HTTPS certificate issuance/renewal after DNS is pointed at the VM and ports 80/443 are reachable.
 - Deployment/build history stored in the control plane.
 - Whop subscriptions; cloud compute is billed directly by the customer's cloud provider.
 - SQLite for local development and Supabase PostgreSQL for production.
@@ -93,7 +95,7 @@ npm start
 
 ## Remaining roadmap (not represented as shipped functionality)
 
-The current release does **not** yet provision cloud VMs through AWS/GCP APIs, manage environment secrets, configure DNS/custom domains or issue TLS certificates, run continuous monitoring/alert delivery, create team seats/RBAC/audit trails, create preview environments, manage databases/backups, or perform blue/green deployments. Those require additional cloud credentials, persistent data models, background workers and provider integrations. Do not advertise these as live until implemented and tested.
+The current release does **not** yet provision cloud VMs through AWS/GCP APIs, manage environment secrets, run continuous background monitoring/alert delivery, create team seats/RBAC/audit trails, create preview environments, manage databases/backups, or perform blue/green deployments. Domain setup is available through Caddy on an existing VM, but DNS records must be configured by the customer. Those require additional cloud credentials, persistent data models, background workers and provider integrations. Do not advertise these as live until implemented and tested.
 
 ## Security notes
 
