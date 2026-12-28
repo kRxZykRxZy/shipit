@@ -26,7 +26,6 @@ function validateFiles(files:ProjectFile[]):ProjectFile[]{
 }
 export class RuntimeManager {
   constructor(private readonly config:Config,private readonly db:Store){}
-  startReaper():void{}
   async close():Promise<void>{}
   private result(app:RuntimeApp){return {status:app.status,url:app.publicUrl,projectId:app.projectId,port:app.status==='running'?app.port:null,provider:'byoc'};}
   async createProject(userId:string,name:string,description:string|null):Promise<Project>{
@@ -81,8 +80,6 @@ export class RuntimeManager {
     const connection=await this.db.getByocConnection(userId,app.connectionId);if(!connection)return 'The connected server was removed.';
     const r=await runRemote(this.config,connection,'tail -n 200 '+shellQuote(app.rootPath+'/.shipit.log'));return r.output;
   }
-  async proxyRequest():Promise<Response>{return new Response('Ship It BYOC deployments are hosted directly on your infrastructure.',{status:410});}
-  async reapIdle():Promise<void>{}
   async buildApp(userId:string,projectId:string,connectionId?:string):Promise<BuildJob>{
     const started=now(),job:BuildJob={id:randomUUID(),userId,projectId,status:'running',logs:'Deploying to customer-owned infrastructure.',exitCode:null,startedAt:started,finishedAt:null,createdAt:started,updatedAt:started};
     await this.db.createBuildJob(job);
