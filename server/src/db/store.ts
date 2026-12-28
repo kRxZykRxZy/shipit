@@ -31,6 +31,21 @@ export interface Subscription {
   status:string; currentPeriodEnd:string|null; updatedAt:string;
 }
 export type PlanId='free'|'pro'|'studio';
+
+export type CloudProvider='aws'|'gcp'|'ssh';
+export interface ByocConnection {
+  id:string; userId:string; name:string; provider:CloudProvider; host:string; sshPort:number;
+  username:string; privateKeyEncrypted:string; hostFingerprint:string; basePath:string;
+  appPort:number; publicUrl:string|null; createdAt:string; updatedAt:string;
+}
+const connectionMap=(r:Row):ByocConnection=>({
+  id:String(r.id),userId:String(r.userId),name:String(r.name),provider:String(r.provider) as CloudProvider,
+  host:String(r.host),sshPort:Number(r.sshPort),username:String(r.username),
+  privateKeyEncrypted:String(r.privateKeyEncrypted),hostFingerprint:String(r.hostFingerprint),
+  basePath:String(r.basePath),appPort:Number(r.appPort),publicUrl:nullable(r.publicUrl),
+  createdAt:String(r.createdAt),updatedAt:String(r.updatedAt)
+});
+
 type Row=Record<string,unknown>;
 const isoNow=()=>new Date().toISOString();
 const nullable=(v:unknown)=>typeof v==='string'?v:null;
@@ -213,4 +228,20 @@ export class Store {
     await this.exec('INSERT INTO build_usage(user_id,month,used_seconds,updated_at) VALUES($1,$2,$3,$4) ON CONFLICT(user_id,month) DO UPDATE SET used_seconds=build_usage.used_seconds+excluded.used_seconds,updated_at=excluded.updated_at',
       [userId,month,Math.ceil(seconds),isoNow()]);
   }
+
+  async createByocConnection(row:ByocConnection):Promise<void>{
+    await this.exec('INSERT INTO byoc_connections(id,user_id,name,provider,host,ssh_port,username,private_key_encrypted,host_fingerprint,base_path,app_port,public_url,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)',
+      [row.id,row.userId,row.name,row.provider,row.host,row.sshPort,row.username,row.privateKeyEncrypted,row.hostFingerprint,row.basePath,row.appPort,row.publicUrl,row.createdAt,row.updatedAt]);
+  }
+  async listByocConnections(userId:string):Promise<ByocConnection[]>{
+    return (await this.rows('SELECT id,user_id AS "userId",name,provider,host,ssh_port AS "sshPort",username,private_key_encrypted AS "privateKeyEncrypted",host_fingerprint AS "hostFingerprint",base_path AS "basePath",app_port AS "appPort",public_url AS "publicUrl",created_at AS "createdAt",updated_at AS "updatedAt" FROM byoc_connections WHERE user_id=$1 ORDER BY created_at DESC',[userId])).map(connectionMap);
+  }
+  async getByocConnection(userId:string,id:string):Promise<ByocConnection|null>{
+    const r=(await this.rows('SELECT id,user_id AS "userId",name,provider,host,ssh_port AS "sshPort",username,private_key_encrypted AS "privateKeyEncrypted",host_fingerprint AS "hostFingerprint",base_path AS "basePath",app_port AS "appPort",public_url AS "publicUrl",created_at AS "createdAt",updated_at AS "updatedAt" FROM byoc_connections WHERE user_id=$1 AND id=$2',[userId,id]))[0];
+    return r?connectionMap(r):null;
+  }
+  async deleteByocConnection(userId:string,id:string):Promise<void>{
+    await this.exec('DELETE FROM byoc_connections WHERE user_id=$1 AND id=$2',[userId,id]);
+  }
+
 }
