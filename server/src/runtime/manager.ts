@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Config } from '../config.js';
 import { Store,type BuildJob,type Project,type ProjectFile,type RuntimeApp } from '../db/store.js';
-import { encrypt,randomToken,sha256,shellQuote } from '../lib/crypto.js';
+import { shellQuote } from '../lib/crypto.js';
 import { deployOverSsh,runRemote } from '../byoc/ssh.js';
 
 const now=()=>new Date().toISOString();
@@ -67,7 +67,7 @@ export class RuntimeManager {
   async stopApp(userId:string,projectId:string){
     const app=await this.db.getRuntimeByProject(userId,projectId);if(!app)return;
     if(app.connectionId){
-      const connection=await this.db.getByocConnection(userId,app.sandboxId);
+      const connection=await this.db.getByocConnection(userId,app.connectionId);
       if(connection){const root=app.rootPath;await runRemote(this.config,connection,'if test -f '+shellQuote(root+'/.shipit.pid')+'; then kill $(cat '+shellQuote(root+'/.shipit.pid')+') 2>/dev/null || true; fi').catch(()=>{});}
     }
     app.status='stopped';app.lastRequestAt=null;app.updatedAt=now();await this.db.saveRuntime(app);
@@ -77,14 +77,14 @@ export class RuntimeManager {
     const app=await this.db.getRuntimeByProject(userId,projectId);return {status:app?.status??'not-deployed',url:app?.publicUrl??null,port:app?.port??null};
   }
   async getLogs(userId:string,projectId:string){
-    const app=await this.db.getRuntimeByProject(userId,projectId);if(!app||!app.sandboxId)return 'No deployment exists.';
-    const connection=await this.db.getByocConnection(userId,app.sandboxId);if(!connection)return 'The connected server was removed.';
+    const app=await this.db.getRuntimeByProject(userId,projectId);if(!app||!app.connectionId)return 'No deployment exists.';
+    const connection=await this.db.getByocConnection(userId,app.connectionId);if(!connection)return 'The connected server was removed.';
     const r=await runRemote(this.config,connection,'tail -n 200 '+shellQuote(app.rootPath+'/.shipit.log'));return r.output;
   }
   async proxyRequest():Promise<Response>{return new Response('Ship It BYOC deployments are hosted directly on your infrastructure.',{status:410});}
   async reapIdle():Promise<void>{}
   async buildApp(userId:string,projectId:string,connectionId?:string):Promise<BuildJob>{
-    const started=now(),job:BuildJob={id:randomUUID(),userId,projectId,status:'running',logs:'Deploying to customer-owned infrastructure.',exitCode:null,billedSeconds:0,startedAt:started,finishedAt:null,createdAt:started,updatedAt:started};
+    const started=now(),job:BuildJob={id:randomUUID(),userId,projectId,status:'running',logs:'Deploying to customer-owned infrastructure.',exitCode:null,startedAt:started,finishedAt:null,createdAt:started,updatedAt:started};
     await this.db.createBuildJob(job);
     try{const result=await this.startApp(userId,projectId,connectionId);job.status='succeeded';job.logs='Deployed to '+result.url;job.exitCode=0;}
     catch(e){job.status='failed';job.logs=e instanceof Error?e.message:'Deployment failed.';job.exitCode=1;}
