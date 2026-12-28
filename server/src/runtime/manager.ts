@@ -237,7 +237,9 @@ export class RuntimeManager {
       const upstream=await fetch(target,init);
       const responseHeaders=new Headers(upstream.headers);
       responseHeaders.delete('transfer-encoding');responseHeaders.delete('connection');
+      responseHeaders.delete('content-length');
       responseHeaders.set('cache-control','no-store');
+      const prefix='/app/'+token+'/';
       const location=responseHeaders.get('location');
       if(location){
         try{
@@ -247,6 +249,43 @@ export class RuntimeManager {
           }
         }catch{/* preserve the upstream Location header */}
       }
+      const cookieHeaders=upstream.headers as Headers&{getSetCookie?:()=>string[]};
+      const cookies=cookieHeaders.getSetCookie?.()??[];
+      if(cookies.length){
+        responseHeaders.delete('set-cookie');
+        for(const cookie of cookies){
+          let value=cookie.replace(/;\\s*Domain=[^;]*/ig,'');
+          const pathMatch=value.match(/;\\s*Path=([^;]*)/i);
+          if(pathMatch){
+            const cookiePath=pathMatch[1]||'/';
+            value=value.replace(/;\\s*Path=[^;]*/i,'');
+            if(!cookiePath.startsWith('/app/'+token))value+='; Path='+prefix+cookiePath.replace(/^\\/+/, '');
+            else value+='; Path='+cookiePath;
+          }else{
+            value+='; Path='+prefix;
+          }
+          responseHeaders.append('set-cookie',value);
+        }
+      }
+      if(request.method==='HEAD'||upstream.body===null){
+        return new Response(null,{status:upstream.status,statusText:upstream.statusText,headers:responseHeaders});
+      }
+      const contentType=responseHeaders.get('content-type')??'';
+      if(/text\\/html|text\\/css|javascript/i.test(contentType)){
+        let body=await upstream.text();
+        if(/text\\/html/i.test(contentType)){
+          if(!/<base\\b/i.test(body)){
+            body=body.replace(/<head(\\s[^>]*)?>/i,match=>match+'<base href="'+prefix+'">');
+          }
+          body=body.replace(/\\b(src|href|action|poster)=(["'])\\/(?!\\/)/gi,(_match,attribute,quote)=>attribute+'='+quote+prefix);
+        }else if(/text\\/css/i.test(contentType)){
+          body=body.replace(/url\\((\\s*["']?)\\/(?!\\/)/gi,(_match,quote)=>'url('+quote+prefix);
+          body=body.replace(/(@import\\s+["'])\\/(?!\\/)/gi,(_match,start)=>start+prefix);
+        }else{
+          body=body.replace(/(["'\x60])\\/(?!\\/)(?=[A-Za-z0-9_.~-])/g,(_match,quote)=>quote+prefix);
+        }
+        return new Response(body,{status:upstream.status,statusText:upstream.statusText,headers:responseHeaders});
+      }
       return new Response(upstream.body,{status:upstream.status,statusText:upstream.statusText,headers:responseHeaders});
     }catch{return new Response('Runtime upstream unavailable',{status:502});}
   }
@@ -255,6 +294,7 @@ export class RuntimeManager {
     const cutoff=Date.now()-this.config.daytonaIdleMinutes*60_000;
     const active=await this.db.listActiveRuntime();
     for(const app of active){
+      if(app.status!=='running')continue;
       const last=Date.parse(app.lastRequestAt??app.updatedAt);
       if(Number.isFinite(last)&&last<cutoff)await this.stopApp(app.userId,app.projectId);
     }

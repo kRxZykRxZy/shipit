@@ -162,8 +162,12 @@ export class Store {
     const r=(await this.rows('SELECT plan_id AS "planId",status,current_period_end AS "currentPeriodEnd" FROM subscriptions WHERE user_id=$1',[userId]))[0];
     if(!r)return 'free';
     const status=String(r.status);
-    const access=['active','trialing','completed'].includes(status) ||
-      (status==='past_due' && typeof r.currentPeriodEnd==='string' && Date.parse(r.currentPeriodEnd)+3*86_400_000>Date.now());
+    const periodEnd=typeof r.currentPeriodEnd==='string'?Date.parse(r.currentPeriodEnd):Number.NaN;
+    const hasUnexpiredPeriod=Number.isFinite(periodEnd)&&periodEnd>Date.now();
+    const noKnownPeriod=!r.currentPeriodEnd;
+    const active=['active','trialing','completed'].includes(status)&&(hasUnexpiredPeriod||noKnownPeriod);
+    const grace=status==='past_due'&&Number.isFinite(periodEnd)&&periodEnd+3*86_400_000>Date.now();
+    const access=active||grace;
     return access&&['pro','studio'].includes(String(r.planId))?String(r.planId) as PlanId:'free';
   }
   async getSubscription(userId:string):Promise<Subscription|null>{

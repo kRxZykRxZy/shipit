@@ -3,7 +3,7 @@ import { unwrapWebhook } from '@whop/sdk/helpers';
 import type { Config } from '../config.js';
 import { Store,type PlanId,type Subscription } from '../db/store.js';
 
-type WhopEvent={id?:string;type?:string;data?:Record<string,unknown>;};
+type WhopEvent={id?:string;type?:string;timestamp?:string;data?:Record<string,unknown>;};
 const isoNow=()=>new Date().toISOString();
 
 export class WhopClient {
@@ -92,10 +92,18 @@ export async function applyWhopEvent(store:Store,event:WhopEvent,config:Config):
     const status=String(data.status??'inactive');
     const currentPeriodEnd=typeof data.current_period_end==='string'?data.current_period_end:
       typeof data.expires_at==='string'?data.expires_at:null;
-    const subscription:Subscription={
-      userId,membershipId,planId,status,currentPeriodEnd,updatedAt:isoNow()
-    };
-    await store.saveSubscription(subscription);
+    const eventUpdatedAt=typeof data.updated_at==='string'?data.updated_at:
+      typeof event.timestamp==='string'?event.timestamp:isoNow();
+    const eventTime=Date.parse(eventUpdatedAt);
+    const current=await store.getSubscription(userId);
+    const currentTime=current?Date.parse(current.updatedAt):Number.NEGATIVE_INFINITY;
+    if(!Number.isFinite(eventTime)||!Number.isFinite(currentTime)||eventTime>=currentTime){
+      const subscription:Subscription={
+        userId,membershipId,planId,status,currentPeriodEnd,
+        updatedAt:Number.isFinite(eventTime)?new Date(eventTime).toISOString():isoNow()
+      };
+      await store.saveSubscription(subscription);
+    }
   }
   await store.recordWebhook('whop',eventId,type);
   return {duplicate:false,type};
