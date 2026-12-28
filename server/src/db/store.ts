@@ -12,6 +12,7 @@ export interface Project {
 export interface ProjectFile { path:string; content:string; }
 export interface RuntimeApp {
   id:string; userId:string; projectId:string; sandboxId:string|null; port:number; processId:string|null;
+  runtimeCpu:number; runtimeMemoryGb:number;
   publicTokenHash:string; publicTokenEncrypted:string; previewUrl:string|null;
   previewTokenEncrypted:string|null; rootPath:string; status:'starting'|'running'|'stopped'|'error';
   lastRequestAt:string|null; createdAt:string; updatedAt:string;
@@ -37,6 +38,7 @@ const projectMap=(r:Row):Project=>({id:String(r.id),userId:String(r.userId),name
 const appMap=(r:Row):RuntimeApp=>({
   id:String(r.id),userId:String(r.userId),projectId:String(r.projectId),
   sandboxId:nullable(r.sandboxId),port:Number(r.port),processId:nullable(r.processId),
+  runtimeCpu:Number(r.runtimeCpu??1),runtimeMemoryGb:Number(r.runtimeMemoryGb??1),
   publicTokenHash:String(r.publicTokenHash),publicTokenEncrypted:String(r.publicTokenEncrypted),
   previewUrl:nullable(r.previewUrl),previewTokenEncrypted:nullable(r.previewTokenEncrypted),
   rootPath:String(r.rootPath),status:String(r.status) as RuntimeApp['status'],
@@ -70,6 +72,9 @@ export class Store {
       this.sqlite=new DatabaseSync(config.sqlitePath);
       this.sqlite.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
       this.sqlite.exec(SQLITE_SCHEMA);
+      const runtimeColumns=new Set((this.sqlite.prepare('PRAGMA table_info(runtime_apps)').all() as Array<{name:string}>).map(column=>column.name));
+      if(!runtimeColumns.has('runtime_cpu'))this.sqlite.exec('ALTER TABLE runtime_apps ADD COLUMN runtime_cpu REAL NOT NULL DEFAULT 1');
+      if(!runtimeColumns.has('runtime_memory_gb'))this.sqlite.exec('ALTER TABLE runtime_apps ADD COLUMN runtime_memory_gb REAL NOT NULL DEFAULT 1');
     }
   }
   private async rows<T extends Row=Row>(sql:string,params:unknown[]=[]):Promise<T[]> {
@@ -135,13 +140,13 @@ export class Store {
     return (await this.rows('SELECT id,user_id AS "userId",project_id AS "projectId",sandbox_id AS "sandboxId",port,process_id AS "processId",runtime_cpu AS "runtimeCpu",runtime_memory_gb AS "runtimeMemoryGb",public_token_hash AS "publicTokenHash",public_token_encrypted AS "publicTokenEncrypted",preview_url AS "previewUrl",preview_token_encrypted AS "previewTokenEncrypted",root_path AS "rootPath",status,last_request_at AS "lastRequestAt",created_at AS "createdAt",updated_at AS "updatedAt" FROM runtime_apps WHERE status IN ($1,$2)', ['starting','running'])).map(appMap);
   }
   async saveRuntime(row:RuntimeApp):Promise<void>{
-    await this.exec(`INSERT INTO runtime_apps(id,user_id,project_id,sandbox_id,port,process_id,public_token_hash,public_token_encrypted,preview_url,preview_token_encrypted,root_path,status,last_request_at,created_at,updated_at)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
-      ON CONFLICT(project_id) DO UPDATE SET sandbox_id=excluded.sandbox_id,port=excluded.port,process_id=excluded.process_id,
+    await this.exec(`INSERT INTO runtime_apps(id,user_id,project_id,sandbox_id,port,process_id,runtime_cpu,runtime_memory_gb,public_token_hash,public_token_encrypted,preview_url,preview_token_encrypted,root_path,status,last_request_at,created_at,updated_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+      ON CONFLICT(project_id) DO UPDATE SET sandbox_id=excluded.sandbox_id,port=excluded.port,process_id=excluded.process_id,runtime_cpu=excluded.runtime_cpu,runtime_memory_gb=excluded.runtime_memory_gb,
       public_token_hash=excluded.public_token_hash,public_token_encrypted=excluded.public_token_encrypted,
       preview_url=excluded.preview_url,preview_token_encrypted=excluded.preview_token_encrypted,
       root_path=excluded.root_path,status=excluded.status,last_request_at=excluded.last_request_at,updated_at=excluded.updated_at`,
-      [row.id,row.userId,row.projectId,row.sandboxId,row.port,row.processId,row.publicTokenHash,row.publicTokenEncrypted,row.previewUrl,row.previewTokenEncrypted,row.rootPath,row.status,row.lastRequestAt,row.createdAt,row.updatedAt]);
+      [row.id,row.userId,row.projectId,row.sandboxId,row.port,row.processId,row.runtimeCpu,row.runtimeMemoryGb,row.publicTokenHash,row.publicTokenEncrypted,row.previewUrl,row.previewTokenEncrypted,row.rootPath,row.status,row.lastRequestAt,row.createdAt,row.updatedAt]);
   }
   async removeRuntime(userId:string,projectId:string):Promise<void>{await this.exec('DELETE FROM runtime_apps WHERE user_id=$1 AND project_id=$2',[userId,projectId]);}
 
