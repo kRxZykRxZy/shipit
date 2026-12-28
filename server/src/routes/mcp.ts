@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../auth.js';
 import { sha256 } from '../lib/crypto.js';
-import { deployOverSsh } from '../byoc/ssh.js';
 
 type RpcRequest={jsonrpc?:string;id?:string|number|null;method?:string;params?:Record<string,unknown>};
 const reply=(id:RpcRequest['id'],result:unknown)=>({jsonrpc:'2.0',id:id??null,result});
@@ -81,7 +80,7 @@ mcpRoutes.post('/',async c=>{
       case 'deploy_project':{
         const project=await store.getProject(key.userId,stringArg(args,'projectId'));if(!project)throw new Error('Project not found.');
         const connection=await store.getByocConnection(key.userId,stringArg(args,'connectionId'));if(!connection)throw new Error('BYOC connection not found.');
-        value={deployment:await deployOverSsh(c.get('config'),connection,project.id,await store.listFiles(project.id))};break;
+        value={deployment:await runtime.startApp(key.userId,project.id,connection.id)};break;
       }
       default:return c.json(fail(id,-32602,'Unknown MCP tool: '+name));
     }
