@@ -249,8 +249,8 @@ export default function App(){
           <div className="page-heading"><div><p className="eyebrow">CONTROL PLANE</p><h1>Good to see you.</h1><p className="muted">Your projects and customer-owned cloud infrastructure.</p></div><button className="primary" onClick={()=>setPage('projects')}><Plus size={16}/> New project</button></div>
           <div className="stat-grid">
             <Stat icon={<Layers3/>} label="Projects" value={String(projects.length)} hint="Saved in your workspace"/>
-            <Stat icon={<Activity/>} label="Deployed apps" value={String(activeCount)} hint="Running on your own servers"}/>
-            <Stat icon={<Globe/>} label="Cloud connections" value={String(connections.length||usage?.connections||0)} hint="AWS · Google Cloud · SSH"}/>
+            <Stat icon={<Activity />} label={"Deployed apps"} value={String(activeCount)} hint={"Running on your own servers"} />
+            <Stat icon={<Globe />} label={"Cloud connections"} value={String(connections.length || usage?.connections || 0)} hint={"AWS · Google Cloud · SSH"} />
             <Stat icon={<Shield/>} label="Current plan" value={planNames[usage?.plan??'free']} hint="Managed by Whop"/>
           </div>
           <div className="section-head"><div><h2>Your projects</h2><p className="muted">Edit your code and deploy to your own cloud.</p></div><button className="text-button" onClick={()=>setPage('projects')}>View all <ArrowUpRight size={14}/></button></div>
