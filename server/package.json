@@ -16,7 +16,8 @@
     "hono": "^4.7.2",
     "postgres": "^3.4.5",
     "zod": "^4.6.7",
-    "@whop/sdk": "^2.8.1"
+    "@whop/sdk": "^2.8.1",
+    "ssh2": "^1.16.0"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",
