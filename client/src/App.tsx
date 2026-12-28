@@ -273,7 +273,7 @@ export default function App(){
             </div>
             <div className="preview-panel">
               <div className="panel-title"><span><Globe size={15}/> Live app</span><div className="panel-actions"><button className="icon-button" onClick={()=>void refreshData()} title="Refresh status"><RefreshCw size={14}/></button>{selectedProject.url&&<a className="icon-button" href={selectedProject.url} target="_blank" rel="noreferrer" title="Open in new tab"><ExternalLink size={14}/></a>}</div></div>
-              {selectedProject.status==='running'&&selectedProject.url?<iframe title="App preview" src={selectedProject.url} className="app-iframe"/>:<div className="preview-empty"><div className="preview-empty-icon"><Rocket size={22}/></div><strong>Your app preview appears here</strong><p>Connect a server in Settings, then deploy your app to your own infrastructure.</p><button className="primary" onClick={()=>void runApp('start')} disabled={running}><Play size={15}/> Start runtime</button></div>}
+              {selectedProject.status==='running'&&selectedProject.url?<iframe title="App preview" src={selectedProject.url} className="app-iframe"/>:<div className="preview-empty"><div className="preview-empty-icon"><Rocket size={22}/></div><strong>Your app preview appears here</strong><p>Connect a server in Settings, then deploy your app to your own infrastructure.</p><button className="primary" onClick={()=>void runApp('start')} disabled={running}><Play size={15}/> Deploy to your server</button></div>}
               <div className="logs-head"><span><Terminal size={14}/> Runtime logs</span><button className="text-button" onClick={()=>void refreshLogs()}>Refresh</button></div><pre className="logs">{logs||'No logs loaded yet.'}</pre>
               {build&&<div className="build-status"><span>Latest build</span><strong className={build.status==='succeeded'?'success-text':'failure-text'}>{build.status}</strong><small>BYOC deployment job</small></div>}
             </div>
@@ -294,7 +294,7 @@ export default function App(){
           </div>
         </section>}
       </div>
-      <footer className="footer"><span>SHIP IT · EPHEMERAL APP HOSTING</span><span>DAYTONA RUNTIMES <i/> WHOP BILLING <i/> MCP</span></footer>
+      <footer className="footer"><span>SHIP IT · BYOC DEPLOYMENT ORCHESTRATION</span><span>AWS <i/> GOOGLE CLOUD <i/> SSH <i/> MCP</span></footer>
     </main>
     {toast&&<div className="toast"><Check size={16}/>{toast}</div>}
   </div>;
@@ -307,5 +307,5 @@ function EmptyState({onCreate}:{onCreate:()=>void}){
   return <div className="empty-state"><div className="empty-icon"><FolderKanban size={23}/></div><h3>No projects yet</h3><p>Create your first app and launch it in an isolated runtime.</p><button className="primary" onClick={onCreate}><Plus size={15}/> Create project</button></div>;
 }
 function ProjectCard({project,onOpen,onRuntime}:{project:Project;onOpen:()=>void;onRuntime:()=>void}){
-  return <div className="project-card"><div className="project-card-top"><div className="project-symbol"><Code2 size={18}/></div><span className={project.status==='running'?'status-pill running':'status-pill'}><i/>{project.status}</span></div><h3>{project.name}</h3><p>{project.description||'A Ship It project ready for your next idea.'}</p><div className="project-meta"><span>Created {fmtDate(project.createdAt)}</span><span>Node runtime</span></div><div className="project-actions"><button className="secondary" onClick={onOpen}>Open builder <ChevronRight size={14}/></button><button className="icon-button" title={project.status==='running'?'Stop app':'Start app'} onClick={onRuntime}>{project.status==='running'?<Square size={15}/>:<Play size={15}/>}</button>{project.url&&<a className="icon-button" href={project.url} target="_blank" rel="noreferrer" title="Open app"><ExternalLink size={15}/></a>}</div></div>;
+  return <div className="project-card"><div className="project-card-top"><div className="project-symbol"><Code2 size={18}/></div><span className={project.status==='running'?'status-pill running':'status-pill'}><i/>{project.status}</span></div><h3>{project.name}</h3><p>{project.description||'A Ship It project ready for your next idea.'}</p><div className="project-meta"><span>Created {fmtDate(project.createdAt)}</span><span>BYOC deployment</span></div><div className="project-actions"><button className="secondary" onClick={onOpen}>Open builder <ChevronRight size={14}/></button><button className="icon-button" title={project.status==='running'?'Stop app':'Start app'} onClick={onRuntime}>{project.status==='running'?<Square size={15}/>:<Play size={15}/>}</button>{project.url&&<a className="icon-button" href={project.url} target="_blank" rel="noreferrer" title="Open app"><ExternalLink size={15}/></a>}</div></div>;
 }
