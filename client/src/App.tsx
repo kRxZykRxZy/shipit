@@ -166,6 +166,16 @@ export default function App(){
     }catch(e){setError(e instanceof Error?e.message:'Build failed.');}
     finally{setBuilding(false);}
   };
+  const diagnoseDeployment=async()=>{
+    if(!selectedId)return;
+    try{const result=await api<{diagnosis:{summary:string;likelyCause:string;recommendedActions:string[]};logs:string}>('/api/projects/'+selectedId+'/diagnose',{method:'POST',body:{}});setLogs(result.logs+'\\n\\nDIAGNOSIS: '+result.diagnosis.summary+'\\n'+result.diagnosis.likelyCause+'\\n'+result.diagnosis.recommendedActions.map((x,i)=>(i+1)+'. '+x).join('\\n'));setToast('Deployment diagnosis ready.');}
+    catch(e){setError(e instanceof Error?e.message:'No failed deployment to diagnose.');}
+  };
+  const rollbackDeployment=async()=>{
+    if(!selectedId||!window.confirm('Restore the most recent pre-deployment backup on this server?'))return;
+    try{const result=await api<{status:string}>('/api/projects/'+selectedId+'/rollback',{method:'POST',body:{}});await refreshData();setToast(result.status==='rolled_back'?'Deployment rolled back.':'Rollback completed.');}
+    catch(e){setError(e instanceof Error?e.message:'Rollback failed.');}
+  };
   const loadKeys=async()=>{
     const data=await api<{keys:KeyItem[]}>('/api/keys');setKeys(data.keys);
   };
@@ -263,7 +273,7 @@ export default function App(){
           {projects.length===0?<EmptyState onCreate={()=>document.getElementById('project-name')?.focus()}/>:<div className="project-grid">{projects.map(p=><ProjectCard key={p.id} project={p} onOpen={()=>void openBuilder(p)} onRuntime={()=>void (p.status==='running'?api('/api/projects/'+p.id+'/stop',{method:'POST',body:{}}).then(refreshData):api('/api/projects/'+p.id+'/start',{method:'POST',body:{}}).then(refreshData).catch(e=>setError(e instanceof Error?e.message:'Runtime action failed.')))} />)}</div>}
         </section>}
         {page==='builder'&&selectedProject&&<section>
-          <div className="page-heading builder-heading"><div><button className="back-link" onClick={()=>setPage('projects')}>← Projects</button><h1>{selectedProject.name}</h1><p className="muted">Edit source, build and preview your app.</p></div><div className="action-row"><select aria-label="Deployment target" value={selectedConnectionId} onChange={e=>setSelectedConnectionId(e.target.value)} disabled={!connections.length}><option value="">Select server…</option>{connections.map(x=><option key={x.id} value={x.id}>{x.name} · {x.provider.toUpperCase()}</option>)}</select><button className="secondary" onClick={()=>void saveFiles()} disabled={saving}><Save size={15}/>{saving?'Saving…':'Save files'}</button><button className="secondary" onClick={()=>void buildApp()} disabled={building||!connections.length}><Code2 size={15}/>{building?'Deploying…':'Deploy'}</button><button className="primary" onClick={()=>void runApp(selectedProject.status==='running'?'stop':'start')} disabled={running||(selectedProject.status!=='running'&&!connections.length)}>{selectedProject.status==='running'?<Square size={15}/>:<Play size={15}/>} {running?'Working…':selectedProject.status==='running'?'Stop app':'Deploy app'}</button></div></div>
+          <div className="page-heading builder-heading"><div><button className="back-link" onClick={()=>setPage('projects')}>← Projects</button><h1>{selectedProject.name}</h1><p className="muted">Edit source, build and preview your app.</p></div><div className="action-row"><select aria-label="Deployment target" value={selectedConnectionId} onChange={e=>setSelectedConnectionId(e.target.value)} disabled={!connections.length}><option value="">Select server…</option>{connections.map(x=><option key={x.id} value={x.id}>{x.name} · {x.provider.toUpperCase()}</option>)}</select><button className="secondary" onClick={()=>void saveFiles()} disabled={saving}><Save size={15}/>{saving?'Saving…':'Save files'}</button><button className="secondary" onClick={()=>void buildApp()} disabled={building||!connections.length}><Code2 size={15}/>{building?'Deploying…':'Deploy'}</button><button className="secondary" onClick={()=>void diagnoseDeployment()} disabled={!selectedId}>Diagnose</button><button className="secondary" onClick={()=>void rollbackDeployment()} disabled={!selectedId||selectedProject.status!=='running'}>Rollback</button><button className="primary" onClick={()=>void runApp(selectedProject.status==='running'?'stop':'start')} disabled={running||(selectedProject.status!=='running'&&!connections.length)}>{selectedProject.status==='running'?<Square size={15}/>:<Play size={15}/>} {running?'Working…':selectedProject.status==='running'?'Stop app':'Deploy app'}</button></div></div>
           <div className="builder-grid">
             <div className="editor-panel">
               <div className="panel-title"><span><FileCode2 size={15}/> Source files</span><button className="icon-button" title="Add file" onClick={addFile}><Plus size={16}/></button></div>
