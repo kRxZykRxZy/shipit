@@ -11,10 +11,8 @@ export interface Project {
 }
 export interface ProjectFile { path:string; content:string; }
 export interface RuntimeApp {
-  id:string; userId:string; projectId:string; sandboxId:string|null; port:number; processId:string|null;
-  runtimeCpu:number; runtimeMemoryGb:number;
-  publicTokenHash:string; publicTokenEncrypted:string; previewUrl:string|null;
-  previewTokenEncrypted:string|null; rootPath:string; status:'starting'|'running'|'stopped'|'error';
+  id:string; userId:string; projectId:string; connectionId:string|null; port:number; processId:string|null;
+  publicUrl:string|null; rootPath:string; status:'starting'|'running'|'stopped'|'error';
   lastRequestAt:string|null; createdAt:string; updatedAt:string;
 }
 export interface ApiKey {
@@ -23,7 +21,7 @@ export interface ApiKey {
 }
 export interface BuildJob {
   id:string; userId:string; projectId:string; status:'queued'|'running'|'succeeded'|'failed';
-  logs:string; exitCode:number|null; billedSeconds:number; startedAt:string|null;
+  logs:string; exitCode:number|null; startedAt:string|null;
   finishedAt:string|null; createdAt:string; updatedAt:string;
 }
 export interface Subscription {
@@ -52,11 +50,9 @@ const nullable=(v:unknown)=>typeof v==='string'?v:null;
 const projectMap=(r:Row):Project=>({id:String(r.id),userId:String(r.userId),name:String(r.name),description:nullable(r.description),createdAt:String(r.createdAt),updatedAt:String(r.updatedAt)});
 const appMap=(r:Row):RuntimeApp=>({
   id:String(r.id),userId:String(r.userId),projectId:String(r.projectId),
-  sandboxId:nullable(r.sandboxId),port:Number(r.port),processId:nullable(r.processId),
-  runtimeCpu:Number(r.runtimeCpu??1),runtimeMemoryGb:Number(r.runtimeMemoryGb??1),
-  publicTokenHash:String(r.publicTokenHash),publicTokenEncrypted:String(r.publicTokenEncrypted),
-  previewUrl:nullable(r.previewUrl),previewTokenEncrypted:nullable(r.previewTokenEncrypted),
-  rootPath:String(r.rootPath),status:String(r.status) as RuntimeApp['status'],
+  connectionId:nullable(r.connectionId),port:Number(r.port),processId:nullable(r.processId),
+  publicUrl:nullable(r.publicUrl),rootPath:String(r.rootPath),
+  status:String(r.status) as RuntimeApp['status'],
   lastRequestAt:nullable(r.lastRequestAt),createdAt:String(r.createdAt),updatedAt:String(r.updatedAt)
 });
 const keyMap=(r:Row):ApiKey=>({id:String(r.id),userId:String(r.userId),name:String(r.name),prefix:String(r.prefix),keyHash:String(r.keyHash),lastUsedAt:nullable(r.lastUsedAt),createdAt:String(r.createdAt),revokedAt:nullable(r.revokedAt)});
@@ -64,7 +60,7 @@ const jobMap=(r:Row):BuildJob=>({
   id:String(r.id),userId:String(r.userId),projectId:String(r.projectId),
   status:String(r.status) as BuildJob['status'],logs:String(r.logs??''),
   exitCode:r.exitCode===null||r.exitCode===undefined?null:Number(r.exitCode),
-  billedSeconds:Number(r.billedSeconds??0),startedAt:nullable(r.startedAt),
+  startedAt:nullable(r.startedAt),
   finishedAt:nullable(r.finishedAt),createdAt:String(r.createdAt),updatedAt:String(r.updatedAt)
 });
 const subMap=(r:Row):Subscription=>({
@@ -88,8 +84,8 @@ export class Store {
       this.sqlite.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
       this.sqlite.exec(SQLITE_SCHEMA);
       const runtimeColumns=new Set((this.sqlite.prepare('PRAGMA table_info(runtime_apps)').all() as Array<{name:string}>).map(column=>column.name));
-      if(!runtimeColumns.has('runtime_cpu'))this.sqlite.exec('ALTER TABLE runtime_apps ADD COLUMN runtime_cpu REAL NOT NULL DEFAULT 1');
-      if(!runtimeColumns.has('runtime_memory_gb'))this.sqlite.exec('ALTER TABLE runtime_apps ADD COLUMN runtime_memory_gb REAL NOT NULL DEFAULT 1');
+      if(!runtimeColumns.has('connection_id'))this.sqlite.exec('ALTER TABLE runtime_apps ADD COLUMN connection_id TEXT');
+      if(!runtimeColumns.has('public_url'))this.sqlite.exec('ALTER TABLE runtime_apps ADD COLUMN public_url TEXT');
     }
   }
   private async rows<T extends Row=Row>(sql:string,params:unknown[]=[]):Promise<T[]> {
@@ -141,27 +137,22 @@ export class Store {
   async deleteFile(projectId:string,path:string):Promise<void>{await this.exec('DELETE FROM project_files WHERE project_id=$1 AND path=$2',[projectId,path]);}
 
   async getRuntimeByProject(userId:string,projectId:string):Promise<RuntimeApp|null>{
-    const r=(await this.rows('SELECT id,user_id AS "userId",project_id AS "projectId",sandbox_id AS "sandboxId",port,process_id AS "processId",runtime_cpu AS "runtimeCpu",runtime_memory_gb AS "runtimeMemoryGb",public_token_hash AS "publicTokenHash",public_token_encrypted AS "publicTokenEncrypted",preview_url AS "previewUrl",preview_token_encrypted AS "previewTokenEncrypted",root_path AS "rootPath",status,last_request_at AS "lastRequestAt",created_at AS "createdAt",updated_at AS "updatedAt" FROM runtime_apps WHERE user_id=$1 AND project_id=$2',[userId,projectId]))[0];
+    const r=(await this.rows('SELECT id,user_id AS "userId",project_id AS "projectId",connection_id AS "connectionId",port,process_id AS "processId",public_url AS "publicUrl",root_path AS "rootPath",status,last_request_at AS "lastRequestAt",created_at AS "createdAt",updated_at AS "updatedAt" FROM runtime_apps WHERE user_id=$1 AND project_id=$2',[userId,projectId]))[0];
     return r?appMap(r):null;
   }
   async getRuntimeByTokenHash(hash:string):Promise<RuntimeApp|null>{
-    const r=(await this.rows('SELECT id,user_id AS "userId",project_id AS "projectId",sandbox_id AS "sandboxId",port,process_id AS "processId",runtime_cpu AS "runtimeCpu",runtime_memory_gb AS "runtimeMemoryGb",public_token_hash AS "publicTokenHash",public_token_encrypted AS "publicTokenEncrypted",preview_url AS "previewUrl",preview_token_encrypted AS "previewTokenEncrypted",root_path AS "rootPath",status,last_request_at AS "lastRequestAt",created_at AS "createdAt",updated_at AS "updatedAt" FROM runtime_apps WHERE public_token_hash=$1',[hash]))[0];
+    const r=(await this.rows('SELECT id,user_id AS "userId",project_id AS "projectId",connection_id AS "connectionId",port,process_id AS "processId",public_url AS "publicUrl",root_path AS "rootPath",status,last_request_at AS "lastRequestAt",created_at AS "createdAt",updated_at AS "updatedAt" FROM runtime_apps WHERE public_token_hash=$1',[hash]))[0];
     return r?appMap(r):null;
   }
   async listRuntimeByUser(userId:string):Promise<RuntimeApp[]>{
-    return (await this.rows('SELECT id,user_id AS "userId",project_id AS "projectId",sandbox_id AS "sandboxId",port,process_id AS "processId",runtime_cpu AS "runtimeCpu",runtime_memory_gb AS "runtimeMemoryGb",public_token_hash AS "publicTokenHash",public_token_encrypted AS "publicTokenEncrypted",preview_url AS "previewUrl",preview_token_encrypted AS "previewTokenEncrypted",root_path AS "rootPath",status,last_request_at AS "lastRequestAt",created_at AS "createdAt",updated_at AS "updatedAt" FROM runtime_apps WHERE user_id=$1 ORDER BY updated_at DESC',[userId])).map(appMap);
+    return (await this.rows('SELECT id,user_id AS "userId",project_id AS "projectId",connection_id AS "connectionId",port,process_id AS "processId",public_url AS "publicUrl",root_path AS "rootPath",status,last_request_at AS "lastRequestAt",created_at AS "createdAt",updated_at AS "updatedAt" FROM runtime_apps WHERE user_id=$1 ORDER BY updated_at DESC',[userId])).map(appMap);
   }
   async listActiveRuntime():Promise<RuntimeApp[]>{
-    return (await this.rows('SELECT id,user_id AS "userId",project_id AS "projectId",sandbox_id AS "sandboxId",port,process_id AS "processId",runtime_cpu AS "runtimeCpu",runtime_memory_gb AS "runtimeMemoryGb",public_token_hash AS "publicTokenHash",public_token_encrypted AS "publicTokenEncrypted",preview_url AS "previewUrl",preview_token_encrypted AS "previewTokenEncrypted",root_path AS "rootPath",status,last_request_at AS "lastRequestAt",created_at AS "createdAt",updated_at AS "updatedAt" FROM runtime_apps WHERE status IN ($1,$2)', ['starting','running'])).map(appMap);
+    return (await this.rows('SELECT id,user_id AS "userId",project_id AS "projectId",connection_id AS "connectionId",port,process_id AS "processId",public_url AS "publicUrl",root_path AS "rootPath",status,last_request_at AS "lastRequestAt",created_at AS "createdAt",updated_at AS "updatedAt" FROM runtime_apps WHERE status IN ($1,$2)', ['starting','running'])).map(appMap);
   }
   async saveRuntime(row:RuntimeApp):Promise<void>{
-    await this.exec(`INSERT INTO runtime_apps(id,user_id,project_id,sandbox_id,port,process_id,runtime_cpu,runtime_memory_gb,public_token_hash,public_token_encrypted,preview_url,preview_token_encrypted,root_path,status,last_request_at,created_at,updated_at)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
-      ON CONFLICT(project_id) DO UPDATE SET sandbox_id=excluded.sandbox_id,port=excluded.port,process_id=excluded.process_id,runtime_cpu=excluded.runtime_cpu,runtime_memory_gb=excluded.runtime_memory_gb,
-      public_token_hash=excluded.public_token_hash,public_token_encrypted=excluded.public_token_encrypted,
-      preview_url=excluded.preview_url,preview_token_encrypted=excluded.preview_token_encrypted,
-      root_path=excluded.root_path,status=excluded.status,last_request_at=excluded.last_request_at,updated_at=excluded.updated_at`,
-      [row.id,row.userId,row.projectId,row.sandboxId,row.port,row.processId,row.runtimeCpu,row.runtimeMemoryGb,row.publicTokenHash,row.publicTokenEncrypted,row.previewUrl,row.previewTokenEncrypted,row.rootPath,row.status,row.lastRequestAt,row.createdAt,row.updatedAt]);
+    await this.exec('INSERT INTO runtime_apps(id,user_id,project_id,connection_id,port,process_id,public_url,root_path,status,last_request_at,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT(project_id) DO UPDATE SET connection_id=excluded.connection_id,port=excluded.port,process_id=excluded.process_id,public_url=excluded.public_url,root_path=excluded.root_path,status=excluded.status,last_request_at=excluded.last_request_at,updated_at=excluded.updated_at',
+      [row.id,row.userId,row.projectId,row.connectionId,row.port,row.processId,row.publicUrl,row.rootPath,row.status,row.lastRequestAt,row.createdAt,row.updatedAt]);
   }
   async removeRuntime(userId:string,projectId:string):Promise<void>{await this.exec('DELETE FROM runtime_apps WHERE user_id=$1 AND project_id=$2',[userId,projectId]);}
 
@@ -206,27 +197,19 @@ export class Store {
   }
 
   async createBuildJob(j:BuildJob):Promise<void>{
-    await this.exec('INSERT INTO build_jobs(id,user_id,project_id,status,logs,exit_code,billed_seconds,started_at,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
-      [j.id,j.userId,j.projectId,j.status,j.logs,j.exitCode,j.billedSeconds,j.startedAt,j.createdAt,j.updatedAt]);
+    await this.exec('INSERT INTO build_jobs(id,user_id,project_id,status,logs,exit_code,started_at,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      [j.id,j.userId,j.projectId,j.status,j.logs,j.exitCode,j.startedAt,j.createdAt,j.updatedAt]);
   }
   async updateBuildJob(j:BuildJob):Promise<void>{
-    await this.exec('UPDATE build_jobs SET status=$1,logs=$2,exit_code=$3,billed_seconds=$4,started_at=$5,finished_at=$6,updated_at=$7 WHERE id=$8',
-      [j.status,j.logs,j.exitCode,j.billedSeconds,j.startedAt,j.finishedAt,j.updatedAt,j.id]);
+    await this.exec('UPDATE build_jobs SET status=$1,logs=$2,exit_code=$3,started_at=$4,finished_at=$5,updated_at=$6 WHERE id=$7',
+      [j.status,j.logs,j.exitCode,j.startedAt,j.finishedAt,j.updatedAt,j.id]);
   }
   async getBuildJob(userId:string,id:string):Promise<BuildJob|null>{
-    const r=(await this.rows('SELECT id,user_id AS "userId",project_id AS "projectId",status,logs,exit_code AS "exitCode",billed_seconds AS "billedSeconds",started_at AS "startedAt",finished_at AS "finishedAt",created_at AS "createdAt",updated_at AS "updatedAt" FROM build_jobs WHERE user_id=$1 AND id=$2',[userId,id]))[0];
+    const r=(await this.rows('SELECT id,user_id AS "userId",project_id AS "projectId",status,logs,exit_code AS "exitCode",started_at AS "startedAt",finished_at AS "finishedAt",created_at AS "createdAt",updated_at AS "updatedAt" FROM build_jobs WHERE user_id=$1 AND id=$2',[userId,id]))[0];
     return r?jobMap(r):null;
   }
   async listBuildJobs(userId:string,limit=20):Promise<BuildJob[]>{
     return (await this.rows('SELECT id,user_id AS "userId",project_id AS "projectId",status,logs,exit_code AS "exitCode",billed_seconds AS "billedSeconds",started_at AS "startedAt",finished_at AS "finishedAt",created_at AS "createdAt",updated_at AS "updatedAt" FROM build_jobs WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2',[userId,limit])).map(jobMap);
-  }
-  async getBuildSeconds(userId:string,month:string):Promise<number>{
-    const r=(await this.rows('SELECT used_seconds AS "usedSeconds" FROM build_usage WHERE user_id=$1 AND month=$2',[userId,month]))[0];
-    return Number(r?.usedSeconds??0);
-  }
-  async addBuildSeconds(userId:string,month:string,seconds:number):Promise<void>{
-    await this.exec('INSERT INTO build_usage(user_id,month,used_seconds,updated_at) VALUES($1,$2,$3,$4) ON CONFLICT(user_id,month) DO UPDATE SET used_seconds=build_usage.used_seconds+excluded.used_seconds,updated_at=excluded.updated_at',
-      [userId,month,Math.ceil(seconds),isoNow()]);
   }
 
   async createByocConnection(row:ByocConnection):Promise<void>{
