@@ -90,9 +90,9 @@ export default function App(){
   const loadConnections=useCallback(async()=>{const data=await api<{connections:Connection[]}>('/api/byoc/connections');setConnections(data.connections);},[]);
   const refreshData=useCallback(async()=>{
     setError(null);
-    try{await Promise.all([loadProjects(),loadUsage()]);}
+    try{await Promise.all([loadProjects(),loadUsage(),loadConnections()]);}
     catch(e){setError(e instanceof Error?e.message:'Could not refresh dashboard.');}
-  },[loadProjects,loadUsage]);
+  },[loadProjects,loadUsage,loadConnections]);
   useEffect(()=>{if(authReady&&user)void refreshData();},[authReady,user,refreshData]);
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(null),3500);return ()=>clearTimeout(t);},[toast]);
 
@@ -217,8 +217,8 @@ export default function App(){
 
   if(loading||!authReady)return <div className="loading-screen"><div className="brand-mark"><Rocket size={20}/></div><span>Starting Ship It</span></div>;
   if(!user)return <div className="signin-shell"><div className="signin-card">
-    <div className="brand-mark large"><Rocket size={25}/></div><p className="eyebrow">SHIP IT PLATFORM</p><h1>Build. Run. Ship.</h1>
-    <p className="muted">Sign in with your email to access your isolated app runtimes and MCP API.</p>
+    <div className="brand-mark large"><Rocket size={25}/></div><p className="eyebrow">SHIP IT PLATFORM</p><h1>Connect your cloud. Ship your app.</h1>
+    <p className="muted">Sign in to manage projects, cloud connections and your MCP deployment API.</p>
     <form onSubmit={signIn}><label>Email address</label><input type="email" required placeholder="you@example.com" value={email} onChange={e=>setEmail(e.target.value)}/><button className="primary wide" disabled={signInBusy||!authClient}>{signInBusy?'Sending link…':'Send magic link'} <ArrowUpRight size={16}/></button></form>
     {signInMessage&&<p className="notice">{signInMessage}</p>}{!authClient&&<p className="muted small">Supabase Auth is not configured. Set SUPABASE_URL and SUPABASE_ANON_KEY on the server.</p>}
   </div></div>;
