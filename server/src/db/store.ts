@@ -84,8 +84,25 @@ export class Store {
       this.sqlite.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
       this.sqlite.exec(SQLITE_SCHEMA);
       const runtimeColumns=new Set((this.sqlite.prepare('PRAGMA table_info(runtime_apps)').all() as Array<{name:string}>).map(column=>column.name));
-      if(!runtimeColumns.has('connection_id'))this.sqlite.exec('ALTER TABLE runtime_apps ADD COLUMN connection_id TEXT');
-      if(!runtimeColumns.has('public_url'))this.sqlite.exec('ALTER TABLE runtime_apps ADD COLUMN public_url TEXT');
+      if(runtimeColumns.has('sandbox_id')){
+        this.sqlite.exec(`
+          CREATE TABLE runtime_apps_byoc (
+            id TEXT PRIMARY KEY,user_id TEXT NOT NULL,project_id TEXT NOT NULL UNIQUE,
+            connection_id TEXT,port INTEGER NOT NULL,process_id TEXT,public_url TEXT,
+            root_path TEXT NOT NULL,status TEXT NOT NULL,last_request_at TEXT,
+            created_at TEXT NOT NULL,updated_at TEXT NOT NULL
+          );
+          INSERT INTO runtime_apps_byoc(id,user_id,project_id,connection_id,port,process_id,public_url,root_path,status,last_request_at,created_at,updated_at)
+          SELECT id,user_id,project_id,NULL,port,process_id,NULL,root_path,'stopped',NULL,created_at,updated_at FROM runtime_apps;
+          DROP TABLE runtime_apps;
+          ALTER TABLE runtime_apps_byoc RENAME TO runtime_apps;
+          CREATE INDEX runtime_apps_status_idx ON runtime_apps(status);
+          CREATE INDEX runtime_apps_user_idx ON runtime_apps(user_id);
+        `);
+      }else{
+        if(!runtimeColumns.has('connection_id'))this.sqlite.exec('ALTER TABLE runtime_apps ADD COLUMN connection_id TEXT');
+        if(!runtimeColumns.has('public_url'))this.sqlite.exec('ALTER TABLE runtime_apps ADD COLUMN public_url TEXT');
+      }
     }
   }
   private async rows<T extends Row=Row>(sql:string,params:unknown[]=[]):Promise<T[]> {
