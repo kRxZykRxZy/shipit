@@ -27,10 +27,20 @@ export class DaytonaClient {
   }
 
   async createSandbox(name:string,resources:{cpu:number;memory:number;disk:number}):Promise<Sandbox> {
+    const dockerfileContent=[
+      'FROM '+this.config.daytonaImage,
+      'ENV NODE_ENV=production',
+      'WORKDIR /workspace',
+      'RUN node --version && npm --version'
+    ].join('\\n')+'\\n';
     const payload:Record<string,unknown>={
       name,
-      image:this.config.daytonaImage,
-      resources
+      buildInfo:{dockerfileContent},
+      cpu:resources.cpu,
+      memory:resources.memory,
+      disk:resources.disk,
+      autoStopInterval:0,
+      autoDeleteInterval:0
     };
     if(this.config.daytonaTarget)payload.target=this.config.daytonaTarget;
     const created=await this.control<Record<string,unknown>>('/api/sandbox',{
