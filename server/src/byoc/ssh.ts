@@ -75,3 +75,7 @@ export async function testSsh(config:Config,connection:ByocConnection){
     return {ok:true,fingerprint:connection.hostFingerprint};
   });
 }
+
+export async function runRemote(config:Config,connection:ByocConnection,command:string){
+  return withSsh(config,connection,client=>exec(client,command,30000));
+}
