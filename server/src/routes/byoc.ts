@@ -9,7 +9,7 @@ import type { ByocConnection, CloudProvider } from '../db/store.js';
 export const byocRoutes = new Hono<AppEnv>();
 const safe = (r: ByocConnection) => ({ id:r.id,name:r.name,provider:r.provider,host:r.host,sshPort:r.sshPort,username:r.username,basePath:r.basePath,appPort:r.appPort,publicUrl:r.publicUrl,createdAt:r.createdAt });
 function validHost(host:string) {
-  if (!host || host.length>253 || /[\\s/@]/.test(host)) return false;
+  if (!host || host.length>253 || /[\s/@]/.test(host)) return false;
   if (isIP(host)===4) {
     const parts=host.split('.');const a=Number(parts[0]),b=Number(parts[1]);
     if (a===10 || a===127 || a===0 || (a===169&&b===254) || (a===172&&b>=16&&b<=31) || (a===192&&b===168)) return false;
