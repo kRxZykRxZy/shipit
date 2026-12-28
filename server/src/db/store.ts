@@ -74,12 +74,12 @@ export class Store {
   }
   private async rows<T extends Row=Row>(sql:string,params:unknown[]=[]):Promise<T[]> {
     if(this.pg)return await this.pg.unsafe(sql,params as never[]) as unknown as T[];
-    const statement=this.sqlite!.prepare(sql.replace(/\$\d+/g,'?'));
+    const statement=this.sqlite!.prepare(sql.replace(/\$(\d+)/g,'?$1'));
     return statement.all(...params as never[]) as T[];
   }
   private async exec(sql:string,params:unknown[]=[]):Promise<void> {
     if(this.pg){await this.pg.unsafe(sql,params as never[]);return;}
-    this.sqlite!.prepare(sql.replace(/\$\d+/g,'?')).run(...params as never[]);
+    this.sqlite!.prepare(sql.replace(/\$(\d+)/g,'?$1')).run(...params as never[]);
   }
   async close():Promise<void>{this.sqlite?.close();if(this.pg)await this.pg.end();}
 
