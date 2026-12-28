@@ -254,36 +254,47 @@ export class RuntimeManager {
       if(cookies.length){
         responseHeaders.delete('set-cookie');
         for(const cookie of cookies){
-          let value=cookie.replace(/;\\s*Domain=[^;]*/ig,'');
-          const pathMatch=value.match(/;\\s*Path=([^;]*)/i);
-          if(pathMatch){
-            const cookiePath=pathMatch[1]||'/';
-            value=value.replace(/;\\s*Path=[^;]*/i,'');
-            if(!cookiePath.startsWith('/app/'+token))value+='; Path='+prefix+cookiePath.replace(/^\\/+/, '');
-            else value+='; Path='+cookiePath;
+          const parts=cookie.split(';').map(part=>part.trim()).filter(Boolean);
+          const kept=parts.filter(part=>!part.toLowerCase().startsWith('domain='));
+          const pathIndex=kept.findIndex(part=>part.toLowerCase().startsWith('path='));
+          if(pathIndex>=0){
+            const cookiePath=kept[pathIndex]!.slice(5)||'/';
+            kept.splice(pathIndex,1);
+            const scoped=cookiePath.startsWith('/app/'+token)?cookiePath:prefix+cookiePath.replace(/^\/+/, '');
+            kept.push('Path='+scoped);
           }else{
-            value+='; Path='+prefix;
+            kept.push('Path='+prefix);
           }
-          responseHeaders.append('set-cookie',value);
+          responseHeaders.append('set-cookie',kept.join('; '));
         }
       }
       if(request.method==='HEAD'||upstream.body===null){
         return new Response(null,{status:upstream.status,statusText:upstream.statusText,headers:responseHeaders});
       }
-      const contentType=responseHeaders.get('content-type')??'';
-      if(/text\\/html|text\\/css|javascript/i.test(contentType)){
+      const contentType=(responseHeaders.get('content-type')??'').toLowerCase();
+      if(contentType.includes('text/html')||contentType.includes('text/css')){
         let body=await upstream.text();
-        if(/text\\/html/i.test(contentType)){
-          if(!/<base\\b/i.test(body)){
-            body=body.replace(/<head(\\s[^>]*)?>/i,match=>match+'<base href="'+prefix+'">');
+        if(contentType.includes('text/html')){
+          const lower=body.toLowerCase();
+          if(!lower.includes('<base')){
+            const headStart=lower.indexOf('<head');
+            if(headStart>=0){
+              const headEnd=body.indexOf('>',headStart);
+              if(headEnd>=0)body=body.slice(0,headEnd+1)+'<base href="'+prefix+'">'+body.slice(headEnd+1);
+            }
           }
-          body=body.replace(/\\b(src|href|action|poster)=(["'])\\/(?!\\/)/gi,(_match,attribute,quote)=>attribute+'='+quote+prefix);
-        }else if(/text\\/css/i.test(contentType)){
-          body=body.replace(/url\\((\\s*["']?)\\/(?!\\/)/gi,(_match,quote)=>'url('+quote+prefix);
-          body=body.replace(/(@import\\s+["'])\\/(?!\\/)/gi,(_match,start)=>start+prefix);
+          for(const attribute of ['src','href','action','poster']){
+            body=body.split(attribute+'="/').join(attribute+'="'+prefix);
+            body=body.split(attribute+"='/").join(attribute+"='"+prefix);
+          }
         }else{
-          body=body.replace(/(["'\x60])\\/(?!\\/)(?=[A-Za-z0-9_.~-])/g,(_match,quote)=>quote+prefix);
+          body=body.split('url(/').join('url('+prefix);
+          body=body.split("url('/").join("url('"+prefix);
+          body=body.split('url("/').join('url("'+prefix);
+          body=body.split('@import "/').join('@import "'+prefix);
+          body=body.split("@import '/").join("@import '"+prefix);
         }
+        responseHeaders.delete('content-length');
         return new Response(body,{status:upstream.status,statusText:upstream.statusText,headers:responseHeaders});
       }
       return new Response(upstream.body,{status:upstream.status,statusText:upstream.statusText,headers:responseHeaders});
