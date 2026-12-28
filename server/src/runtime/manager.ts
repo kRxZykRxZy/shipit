@@ -28,7 +28,7 @@ export class RuntimeManager {
   constructor(private readonly config:Config,private readonly db:Store){}
   startReaper():void{}
   async close():Promise<void>{}
-  private result(app:RuntimeApp){return {status:app.status,url:app.previewUrl,projectId:app.projectId,port:app.status==='running'?app.port:null,provider:'byoc'};}
+  private result(app:RuntimeApp){return {status:app.status,url:app.publicUrl,projectId:app.projectId,port:app.status==='running'?app.port:null,provider:'byoc'};}
   async createProject(userId:string,name:string,description:string|null):Promise<Project>{
     const plan=await this.db.getPlan(userId),limits={free:3,pro:25,studio:100};
     if(await this.db.countProjects(userId)>=limits[plan])throw new Error('Project limit reached for your '+plan+' plan.');
@@ -38,7 +38,7 @@ export class RuntimeManager {
   async listProjects(userId:string){
     const projects=await this.db.listProjects(userId),apps=await this.db.listRuntimeByUser(userId);
     const byProject=new Map(apps.map(app=>[app.projectId,app]));
-    return projects.map(p=>{const app=byProject.get(p.id);return {id:p.id,name:p.name,description:p.description,createdAt:p.createdAt,status:app?.status??'not-deployed',url:app?.previewUrl??null};});
+    return projects.map(p=>{const app=byProject.get(p.id);return {id:p.id,name:p.name,description:p.description,createdAt:p.createdAt,status:app?.status??'not-deployed',url:app?.publicUrl??null};});
   }
   async getProjectFiles(userId:string,projectId:string){
     const project=await this.db.getProject(userId,projectId);if(!project)throw new Error('Project not found.');
@@ -56,19 +56,17 @@ export class RuntimeManager {
     if(!connection)throw new Error('Selected BYOC connection was not found.');
     const files=await this.db.listFiles(projectId);
     const deployed=await deployOverSsh(this.config,connection,projectId,files);
-    const previous=await this.db.getRuntimeByProject(userId,projectId),token=previous?null:randomToken(32),timestamp=now();
+    const previous=await this.db.getRuntimeByProject(userId,projectId),timestamp=now();
     const row:RuntimeApp={
-      id:previous?.id??randomUUID(),userId,projectId,sandboxId:connection.id,port:connection.appPort,processId:null,
-      runtimeCpu:0,runtimeMemoryGb:0,publicTokenHash:previous?.publicTokenHash??sha256(token!),
-      publicTokenEncrypted:previous?.publicTokenEncrypted??encrypt(this.config.encryptionKey,token!),
-      previewUrl:deployed.url,previewTokenEncrypted:null,rootPath:connection.basePath+'/'+projectId.replace(/[^a-zA-Z0-9_-]/g,''),
+      id:previous?.id??randomUUID(),userId,projectId,connectionId:connection.id,port:connection.appPort,processId:null,
+      publicUrl:deployed.url,rootPath:connection.basePath+'/'+projectId.replace(/[^a-zA-Z0-9_-]/g,''),
       status:'running',lastRequestAt:timestamp,createdAt:previous?.createdAt??timestamp,updatedAt:timestamp
     };
     await this.db.saveRuntime(row);return this.result(row);
   }
   async stopApp(userId:string,projectId:string){
     const app=await this.db.getRuntimeByProject(userId,projectId);if(!app)return;
-    if(app.sandboxId){
+    if(app.connectionId){
       const connection=await this.db.getByocConnection(userId,app.sandboxId);
       if(connection){const root=app.rootPath;await runRemote(this.config,connection,'if test -f '+shellQuote(root+'/.shipit.pid')+'; then kill $(cat '+shellQuote(root+'/.shipit.pid')+') 2>/dev/null || true; fi').catch(()=>{});}
     }
@@ -76,7 +74,7 @@ export class RuntimeManager {
   }
   async getAppStatus(userId:string,projectId:string){
     const project=await this.db.getProject(userId,projectId);if(!project)throw new Error('Project not found.');
-    const app=await this.db.getRuntimeByProject(userId,projectId);return {status:app?.status??'not-deployed',url:app?.previewUrl??null,port:app?.port??null};
+    const app=await this.db.getRuntimeByProject(userId,projectId);return {status:app?.status??'not-deployed',url:app?.publicUrl??null,port:app?.port??null};
   }
   async getLogs(userId:string,projectId:string){
     const app=await this.db.getRuntimeByProject(userId,projectId);if(!app||!app.sandboxId)return 'No deployment exists.';
