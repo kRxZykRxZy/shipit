@@ -33,6 +33,8 @@ byocRoutes.post('/connections',async c=>{
   const publicUrl=typeof b?.publicUrl==='string'&&b.publicUrl.trim()?b.publicUrl.trim():null;
   if(!name||!['aws','gcp','ssh'].includes(String(provider))||!validHost(host)||!username||!key.includes('PRIVATE KEY')||key.length>200000||!/^SHA256:[A-Za-z0-9+/]+$/.test(fp)||!Number.isInteger(sshPort)||sshPort<1||sshPort>65535||!Number.isInteger(appPort)||appPort<1024||appPort>65535||!basePath.startsWith('/')||basePath.includes('..')) return c.json({error:'Invalid connection details. Supply a public SSH host, username, PEM key, SHA256 host fingerprint and valid ports.'},400);
   if(publicUrl){try{const u=new URL(publicUrl);if(!['https:','http:'].includes(u.protocol))throw new Error();}catch{return c.json({error:'Public URL must use HTTP or HTTPS.'},400);}}
+  const plan=await c.get('db').getPlan(user.id);
+  if(plan==='free'&&(await c.get('db').listByocConnections(user.id)).length>=1)return c.json({error:'The Free plan includes one saved server. Upgrade to Pro for unlimited connections.'},403);
   const row:ByocConnection={id:randomUUID(),userId:user.id,name,provider:provider as CloudProvider,host,sshPort,username,privateKeyEncrypted:encrypt(c.get('config').encryptionKey,key),hostFingerprint:fp,basePath,appPort,publicUrl,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
   try{await testSsh(c.get('config'),row);await c.get('db').createByocConnection(row);return c.json({connection:safe(row)},201);}
   catch(e){return c.json({error:e instanceof Error?e.message:'SSH connection failed.'},502);}
