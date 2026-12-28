@@ -8,11 +8,11 @@ Ship It is an MCP-first deployment control plane for AI coding agents. Customers
 |---|---:|---|
 | Free | $0 | MCP deployment, one saved server, project/source management, build and runtime logs |
 | Pro | $19 | Free plus automated deployment failure diagnosis, server health inspection, remote pre-deployment backups and rollback tooling, deployment history, and planned operations integrations |
-| Teams | $49 | Pro plus team workspaces, RBAC, deployment approvals, client workspaces, preview environments and blue/green workflows |
+| Teams | $49 (coming soon) | Planned team workspaces, RBAC, deployment approvals, client workspaces, preview environments and blue/green workflows; not currently purchasable |
 
 All plans have unlimited projects. Paid plans have no artificial infrastructure-connection cap. No plan includes compute credits, build minutes or runtime hours. Customers pay their infrastructure provider directly.
 
-Configure the Whop variants used by the server as **$19/month (Pro)** and **$49/month (Teams)**. The internal legacy plan identifier `studio` is retained for existing subscription records and Whop webhook compatibility; it is displayed as Teams.
+Configure the Whop Pro variant as **$19/month**. Teams is displayed at **$49/month** but checkout is intentionally disabled until its collaboration features are implemented. The internal legacy plan identifier `studio` is retained for subscription compatibility.
 
 ## Current implementation
 
