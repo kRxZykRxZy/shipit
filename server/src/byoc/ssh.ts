@@ -1,11 +1,8 @@
 import { Client } from 'ssh2';
-import { createHash } from 'node:crypto';
-import { Readable } from 'node:stream';
 import type { ByocConnection, ProjectFile } from '../db/store.js';
 import type { Config } from '../config.js';
 import { decrypt, shellQuote } from '../lib/crypto.js';
 
-const fingerprint=(key:Buffer)=>'SHA256:'+createHash('sha256').update(key).digest('base64').replace(/=+$/,'');
 export async function withSsh<T>(config:Config,connection:ByocConnection,fn:(client:Client)=>Promise<T>):Promise<T>{
   const client=new Client();
   await new Promise<void>((resolve,reject)=>{
@@ -13,7 +10,7 @@ export async function withSsh<T>(config:Config,connection:ByocConnection,fn:(cli
     client.connect({
       host:connection.host,port:connection.sshPort,username:connection.username,
       privateKey:decrypt(config.encryptionKey,connection.privateKeyEncrypted),
-      hostHash:'sha256',hostVerifier:(hash:string)=>hash===connection.hostFingerprint.replace(/^SHA256:/,'').replace(/=+$/,''),
+      hostHash:'sha256',hostVerifier:hash=>hash===connection.hostFingerprint.replace(/^SHA256:/,'').replace(/=+$/,''),
       readyTimeout:15000,keepaliveInterval:10000
     });
   });
