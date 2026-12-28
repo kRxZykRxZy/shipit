@@ -1,4 +1,4 @@
-import { Client } from 'ssh2';
+import { Client, type SFTPWrapper } from 'ssh2';
 import type { ByocConnection, ProjectFile } from '../db/store.js';
 import type { Config } from '../config.js';
 import { decrypt, shellQuote } from '../lib/crypto.js';
@@ -10,7 +10,7 @@ export async function withSsh<T>(config:Config,connection:ByocConnection,fn:(cli
     client.connect({
       host:connection.host,port:connection.sshPort,username:connection.username,
       privateKey:decrypt(config.encryptionKey,connection.privateKeyEncrypted),
-      hostHash:'sha256',hostVerifier:hash=>hash.replace(/=+$/,'')===connection.hostFingerprint.replace(/^SHA256:/,'').replace(/=+$/,''),
+      hostHash:'sha256',hostVerifier:(hash:string)=>hash.replace(/=+$/,'')===connection.hostFingerprint.replace(/^SHA256:/,'').replace(/=+$/,''),
       readyTimeout:15000,keepaliveInterval:10000
     });
   });
@@ -29,7 +29,7 @@ export function exec(client:Client,command:string,timeout=120000):Promise<{code:
   });
 }
 async function upload(client:Client,remotePath:string,content:string):Promise<void>{
-  const sftp=await new Promise<import('ssh2').SFTP>((resolve,reject)=>client.sftp((e,s)=>e?reject(e):resolve(s)));
+  const sftp=await new Promise<SFTPWrapper>((resolve,reject)=>client.sftp((e,s)=>e?reject(e):resolve(s)));
   await new Promise<void>((resolve,reject)=>{
     const stream=sftp.createWriteStream(remotePath,{mode:0o644});
     stream.once('error',reject);stream.once('close',resolve);stream.end(Buffer.from(content,'utf8'));
