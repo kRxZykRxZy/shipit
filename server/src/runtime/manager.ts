@@ -92,7 +92,7 @@ export class RuntimeManager {
     const app=await this.db.getRuntimeByProject(userId,projectId);if(!app?.connectionId)throw new Error('No previous deployment is available to roll back.');
     const connection=await this.db.getByocConnection(userId,app.connectionId);if(!connection)throw new Error('The deployment server connection no longer exists.');
     const root=app.rootPath;
-    const startCommand='cd '+shellQuote(root)+' && PORT='+connection.appPort+'; if node -e \"const p=require(\'./package.json\');process.exit(p.scripts&&p.scripts.start?0:1)\"; then npm run start; else node server.js; fi';
+    const startCommand='cd '+shellQuote(root)+' && export PORT='+connection.appPort+'; if node -e \"const p=require(\'./package.json\');process.exit(p.scripts&&p.scripts.start?0:1)\"; then npm run start; else node server.js; fi';
     const command='cd '+shellQuote(root)+' && backup=$(ls -1t .shipit-backup-*.tar.gz 2>/dev/null | head -n1) && test -n \"$backup\" && (test -f .shipit.pid && kill $(cat .shipit.pid) 2>/dev/null || true) && tar -xzf \"$backup\" -C '+shellQuote(root)+' && (nohup sh -c '+shellQuote(startCommand)+' > .shipit.log 2>&1 < /dev/null & echo $! > .shipit.pid) && sleep 2 && curl -fsS --max-time 5 http://127.0.0.1:'+connection.appPort+'/ >/dev/null';
     const result=await runRemote(this.config,connection,command);
     if(result.code!==0)throw new Error('Rollback failed: '+result.output.slice(-3000));
