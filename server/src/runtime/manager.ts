@@ -49,10 +49,11 @@ export class RuntimeManager {
     await this.db.saveFiles(projectId,validateFiles(files));
   }
   async deleteProject(userId:string,projectId:string){await this.stopApp(userId,projectId);await this.db.deleteProject(userId,projectId);}
-  async startApp(userId:string,projectId:string){
+  async startApp(userId:string,projectId:string,connectionId?:string){
     const project=await this.db.getProject(userId,projectId);if(!project)throw new Error('Project not found.');
     const connections=await this.db.listByocConnections(userId);if(!connections.length)throw new Error('Connect an AWS, Google Cloud or custom SSH server in Settings before deploying.');
-    const connection=connections[0]!;
+    const connection=connectionId?connections.find(item=>item.id===connectionId):connections[0];
+    if(!connection)throw new Error('Selected BYOC connection was not found.');
     const files=await this.db.listFiles(projectId);
     const deployed=await deployOverSsh(this.config,connection,projectId,files);
     const previous=await this.db.getRuntimeByProject(userId,projectId),token=previous?null:randomToken(32),timestamp=now();
@@ -84,10 +85,10 @@ export class RuntimeManager {
   }
   async proxyRequest():Promise<Response>{return new Response('Ship It BYOC deployments are hosted directly on your infrastructure.',{status:410});}
   async reapIdle():Promise<void>{}
-  async buildApp(userId:string,projectId:string):Promise<BuildJob>{
+  async buildApp(userId:string,projectId:string,connectionId?:string):Promise<BuildJob>{
     const started=now(),job:BuildJob={id:randomUUID(),userId,projectId,status:'running',logs:'Deploying to customer-owned infrastructure.',exitCode:null,billedSeconds:0,startedAt:started,finishedAt:null,createdAt:started,updatedAt:started};
     await this.db.createBuildJob(job);
-    try{const result=await this.startApp(userId,projectId);job.status='succeeded';job.logs='Deployed to '+result.url;job.exitCode=0;}
+    try{const result=await this.startApp(userId,projectId,connectionId);job.status='succeeded';job.logs='Deployed to '+result.url;job.exitCode=0;}
     catch(e){job.status='failed';job.logs=e instanceof Error?e.message:'Deployment failed.';job.exitCode=1;}
     job.finishedAt=now();job.updatedAt=job.finishedAt;await this.db.updateBuildJob(job);return job;
   }
