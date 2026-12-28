@@ -12,7 +12,7 @@ const tools=[
   {name:'list_projects',description:'List your Ship It projects and runtime status.',inputSchema:{type:'object',properties:{}}},
   {name:'get_project_files',description:'Get all project source files.',inputSchema:{type:'object',properties:{projectId:{type:'string'}},required:['projectId']}},
   {name:'update_files',description:'Save source files to the project file store.',inputSchema:{type:'object',properties:{projectId:{type:'string'},files:{type:'array',items:{type:'object',properties:{path:{type:'string'},content:{type:'string'}},required:['path','content']}}},required:['projectId','files']}},
-  {name:'start_app',description:'Deploy the project to the first saved customer-owned infrastructure connection.',inputSchema:{type:'object',properties:{projectId:{type:'string'}},required:['projectId']}},
+  {name:'start_app',description:'Deploy the project to the first saved customer-owned infrastructure connection.',inputSchema:{type:'object',properties:{projectId:{type:'string'},connectionId:{type:'string'}},required:['projectId']}},
   {name:'stop_app',description:'Stop the app process on its connected customer-owned server.',inputSchema:{type:'object',properties:{projectId:{type:'string'}},required:['projectId']}},
   {name:'app_status',description:'Get deployment status and the direct customer-hosted app URL.',inputSchema:{type:'object',properties:{projectId:{type:'string'}},required:['projectId']}},
   {name:'app_logs',description:'Read recent application logs from the connected customer-owned server.',inputSchema:{type:'object',properties:{projectId:{type:'string'}},required:['projectId']}},
@@ -70,11 +70,11 @@ mcpRoutes.post('/',async c=>{
         await runtime.saveProjectFiles(key.userId,stringArg(args,'projectId'),files as {path:string;content:string}[]);
         value={ok:true,count:files.length};break;
       }
-      case 'start_app':value=await runtime.startApp(key.userId,stringArg(args,'projectId'));break;
+      case 'start_app':value=await runtime.startApp(key.userId,stringArg(args,'projectId'),typeof args.connectionId==='string'?args.connectionId:undefined);break;
       case 'stop_app':await runtime.stopApp(key.userId,stringArg(args,'projectId'));value={ok:true,status:'stopped'};break;
       case 'app_status':value=await runtime.getAppStatus(key.userId,stringArg(args,'projectId'));break;
       case 'app_logs':value={logs:await runtime.getLogs(key.userId,stringArg(args,'projectId'))};break;
-      case 'build_app':value={job:await runtime.buildApp(key.userId,stringArg(args,'projectId'))};break;
+      case 'build_app':value={job:await runtime.buildApp(key.userId,stringArg(args,'projectId'),typeof args.connectionId==='string'?args.connectionId:undefined)};break;
       case 'build_status':value={job:await runtime.getBuildJob(key.userId,stringArg(args,'jobId'))};break;
       case 'get_usage':value={computeBilling:'BYOC: cloud compute is paid directly by the customer',connections:(await store.listByocConnections(key.userId)).map(({id,name,provider,host,appPort})=>({id,name,provider,host,appPort}))};break;
       case 'list_connections':value={connections:(await store.listByocConnections(key.userId)).map(({id,name,provider,host,sshPort,username,appPort,publicUrl})=>({id,name,provider,host,sshPort,username,appPort,publicUrl}))};break;
